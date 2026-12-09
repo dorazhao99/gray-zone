@@ -1,0 +1,363 @@
+/* Deliberately minimal. */
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 14px;
+  color-scheme: light dark;
+}
+body {
+  margin: 0;
+}
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+nav {
+  display: flex;
+  gap: 16px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #8884;
+}
+nav a {
+  text-decoration: none;
+  color: inherit;
+  opacity: 0.6;
+}
+nav a.active {
+  opacity: 1;
+  font-weight: 600;
+}
+main {
+  padding: 20px;
+  overflow: auto;
+  flex: 1;
+}
+section {
+  margin-bottom: 24px;
+}
+h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+button {
+  margin-right: 8px;
+}
+label {
+  display: block;
+  margin: 6px 0;
+}
+input[type='text'],
+input[type='number'],
+textarea {
+  width: 420px;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+}
+td,
+th {
+  text-align: left;
+  padding: 4px 8px;
+  border-bottom: 1px solid #8883;
+  vertical-align: top;
+}
+.muted {
+  opacity: 0.6;
+}
+.error {
+  color: #c33;
+}
+.card {
+  border: 1px solid #8884;
+  border-radius: 8px;
+  padding: 12px;
+  margin-bottom: 10px;
+}
+
+/* Overlay window */
+body:has(.overlay) {
+  background: transparent;
+}
+.overlay {
+  margin: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: Canvas;
+  box-shadow: 0 4px 20px #0004;
+  height: calc(100vh - 44px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.overlay .title {
+  font-weight: 600;
+}
+.overlay textarea {
+  width: 100%;
+  box-sizing: border-box;
+  flex: 1;
+}
+.overlay .actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+/* Projects: sidebar tree + markdown editor */
+.projects {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.sidebar {
+  width: 240px;
+  flex-shrink: 0;
+  border-right: 1px solid #8884;
+  overflow: auto;
+  padding: 8px 0;
+  user-select: none;
+}
+.sidebar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 4px 12px 8px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  opacity: 0.7;
+}
+.sidebar button {
+  margin: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  padding: 0 4px;
+}
+.folder-row,
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder-row:hover,
+.file-row:hover {
+  background: #8882;
+}
+.folder-name {
+  flex: 1;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.folder-name::before {
+  content: '📁 ';
+}
+.chevron {
+  width: 10px;
+  opacity: 0.6;
+}
+.row-actions {
+  display: none;
+}
+.folder-row:hover .row-actions {
+  display: inline;
+}
+.file-row {
+  padding-left: 34px;
+}
+.file-row::before {
+  content: '📄';
+}
+.file-row.active {
+  background: #4a8af433;
+}
+.name-input {
+  margin: 2px 12px;
+  width: calc(100% - 24px) !important;
+  box-sizing: border-box;
+}
+.editor-pane {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.editor-pane > .error {
+  margin: 8px 16px 0;
+}
+.editor-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid #8883;
+}
+.editor-header .path {
+  flex: 1;
+}
+.save-state {
+  font-size: 12px;
+  opacity: 0.6;
+}
+.save-state.error {
+  color: #c33;
+  opacity: 1;
+}
+.toggle button {
+  margin: 0;
+}
+.toggle button.on {
+  font-weight: 600;
+}
+.banner {
+  padding: 8px 16px;
+  background: #e8a33233;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.cm {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  font-size: 14px;
+}
+.preview {
+  flex: 1;
+  overflow: auto;
+  padding: 8px 24px 24px;
+  max-width: 820px;
+  line-height: 1.5;
+}
+.preview h1 {
+  font-size: 20px;
+}
+.preview h2 {
+  font-size: 16px;
+  margin-top: 20px;
+}
+.empty {
+  padding: 40px;
+}
+.objective.dim {
+  opacity: 0.55;
+}
+.objective-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.objective-head .title {
+  font-weight: 600;
+  font-size: 15px;
+  margin-right: 4px;
+}
+.objective p {
+  margin: 6px 0;
+}
+.badge {
+  font-size: 11px;
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: #8883;
+}
+.badge.active {
+  background: #3a3;
+  color: white;
+}
+.badge.suggested {
+  background: #e8a332;
+  color: black;
+}
+.badge.expired {
+  background: #c33;
+  color: white;
+}
+.badge.not {
+  background: #8883;
+  text-decoration: line-through;
+}
+.badge.due {
+  background: #4a8af4;
+  color: white;
+}
+
+/* Onboarding */
+.onboarding .checklist {
+  list-style: none;
+  padding: 0;
+}
+.onboarding .checklist li {
+  margin: 4px 0;
+}
+.onboarding .elicit textarea {
+  width: 100%;
+}
+.onboarding .rec-row {
+  margin-top: 6px;
+}
+.onboarding {
+  max-width: 760px;
+}
+.steps {
+  display: flex;
+  gap: 16px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 20px;
+}
+.steps li {
+  opacity: 0.5;
+}
+.steps li.on {
+  opacity: 1;
+  font-weight: 600;
+}
+.onboarding .card.dim {
+  opacity: 0.5;
+}
+.source-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+.onboarding progress {
+  width: 420px;
+}
+.onboarding .details {
+  font-size: 13px;
+}
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.path-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.path-field input[type='text'] {
+  width: 380px;
+}
+.path-field button {
+  margin: 0;
+}
+
+.path-field input[type='password'] {
+  width: 380px;
+}

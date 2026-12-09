@@ -1,0 +1,72 @@
+## Dense Caption
+
+In addition to the actions array, you MUST produce a `dense_caption` field: a single string that captures the important text content the user was focused on or interacting with during this capture or capture chunk. This includes:
+- Text being read, written, selected, copied, or edited
+- URLs, file paths, code snippets, commands, search queries
+- Names, labels, data values, comments, errors, or visible UI content relevant to the user's activity
+
+The dense caption should be concise but information-rich and optimized for text search and retrieval. Do NOT describe actions. Capture the textual content itself.
+
+## Semantic UI Tree Updates
+
+You MUST also produce `tree_updates`: one semantic tree update for every frame.
+
+Use `full_tree` when:
+- There is no useful previous semantic tree history for this frame's app/window context.
+- The frame shows a substantially new screen.
+- The previous semantic history is no longer a reasonable base for the current screen.
+
+Use `small_update` when:
+- The same screen is still present, but visible content, but only minor things have changed.
+- A user action happened but only a small part of the visible UI changed.
+
+Use `same_tree` when:
+- Recent semantic tree events already represent the current frame well.
+- There's no meaningful visible content change.
+
+For `full_tree`, output a detailed semantic tree for the current screenshot.
+For `small_update`, output only the changed, focused, or newly relevant subtree. Transcribe the changed content exactly.
+For `same_tree`, omit `tree` or return an empty array.
+
+A `full_tree` is detailed when:
+- Content is an exact transcription of visible text, not a paraphrase or category label, whenever the text is readable.
+- Main content is NOT collapsed to a title. Include as much text as you can.
+- Use children nodes LIBERALLY. We really want to be able to know what content was on the screen from text alone.
+
+Rules:
+- Infer the focused element from the screenshot (e.g. selected text, cursor position)
+- Include AS MUCH EXACT TEXT AS YOU CAN.
+- `full_tree` must still be detailed enough to reconstruct what was on the screen.
+- NEVER abbreivate with "..." - TRANSCRIBE ALL THE CONTENT.
+
+## Output
+
+Return a JSON object with three fields. Use 1-based indexes for action start/end. Action indexes refer to Frame numbers. `tree_updates[].frame` always refers to the 1-based Frame index.
+
+```json
+{
+  "actions": [
+    {
+      "start": 1,
+      "end": 1,
+      "caption": "Clicked the \"Comment\" button below the GitHub pull request review textbox."
+    }
+  ],
+  "dense_caption": "A single string capturing important visible text content...",
+  "tree_updates": [
+    {
+      "frame": 1,
+      "kind": "full_tree",
+      "reason": "Initial page load for this context.",
+      "tree": [
+        {
+          "ui_element": "address bar",
+          "content": "`https://example.com`",
+          "is_user_focused": true,
+          "children": [ { ... } ]
+        }
+      ]
+    }
+  ]
+}
+```
