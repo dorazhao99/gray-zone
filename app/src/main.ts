@@ -14,6 +14,7 @@ import { IPC } from './shared/ipc';
 import { loadConfig } from './main/config';
 import { openDb } from './main/db';
 import { registerIpc } from './main/ipc';
+import { syncDevHud } from './main/notify/devHud';
 import { loadRoute } from './main/notify/overlayWindow';
 import { Orchestrator } from './main/orchestrator';
 import { checkPermissions } from './main/permissions';
@@ -83,10 +84,16 @@ app.whenReady().then(() => {
   });
 
   buildTray(orch);
+  syncDevHud();
   globalShortcut.register(
     config.pauseShortcut,
     () => void (orch.status().state === 'paused' ? orch.start() : orch.pause()),
   );
+  if (
+    !globalShortcut.register(config.assistShortcut, () => void orch.assist())
+  ) {
+    console.warn(`[assist] could not register ${config.assistShortcut}`);
+  }
   app.on('will-quit', () => {
     stopProjects();
     orch.dispose();

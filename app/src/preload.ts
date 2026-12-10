@@ -22,6 +22,7 @@ const api: GrayzoneApi = {
   listTimeline: (limit) => ipcRenderer.invoke(IPC.listTimeline, limit),
   requestPermission: (kind) => ipcRenderer.invoke(IPC.requestPermission, kind),
   forceIntervention: () => ipcRenderer.invoke(IPC.forceIntervention),
+  runAssist: () => ipcRenderer.invoke(IPC.runAssist),
   listProjects: () => ipcRenderer.invoke(IPC.listProjects),
   readProjectFile: (project, file) =>
     ipcRenderer.invoke(IPC.readProjectFile, project, file),
@@ -58,6 +59,7 @@ const api: GrayzoneApi = {
   transcribeOnboardingAudio: (project, wav) =>
     ipcRenderer.invoke(IPC.onboardingTranscribe, project, wav),
   onOverlayShow: (cb) => subscribe(IPC.overlayShow, cb),
+  onDevEvents: (cb) => subscribe(IPC.devEvents, cb),
   overlayRespond: (r) => ipcRenderer.send(IPC.overlayRespond, r),
 };
 

@@ -82,6 +82,9 @@ export function Status() {
         >
           Force intervention (debug)
         </button>
+        <button onClick={() => run('Assist', api.runAssist)}>
+          Run assist now (⌘G)
+        </button>
       </section>
 
       <section>
@@ -171,6 +174,15 @@ export function Status() {
             onChange={(e) => save({ dryRun: e.target.checked })}
           />{' '}
           Dry run (log decisions, never execute)
+        </label>
+        <label>
+          <input
+            type="checkbox"
+            checked={config.devMode}
+            onChange={(e) => save({ devMode: e.target.checked })}
+          />{' '}
+          Developer mode (floating panel showing every trigger, detection,
+          proposal and error)
         </label>
         <label>
           Projects folder{' '}

@@ -14,8 +14,9 @@ import {
 const marker = (id: number) => `<!-- proposal:${id} -->`;
 
 function projectFor(p: Proposal): string {
-  const o =
-    p.objectiveId != null ? repo.getObjective(p.objectiveId) : undefined;
+  const o = p.objectiveIds.length
+    ? repo.getObjective(p.objectiveIds[0])
+    : undefined;
   return o?.project ?? UNSORTED;
 }
 
@@ -27,8 +28,9 @@ function localStamp(iso: string): string {
 
 /** Proposal shown to the user: new entry with a pending decision. */
 export function logShown(p: Proposal) {
-  const objective =
-    p.objectiveId != null ? repo.getObjective(p.objectiveId) : undefined;
+  const titles = p.objectiveIds
+    .map((id) => repo.getObjective(id)?.title)
+    .filter((t) => t !== undefined);
   appendBlock(
     projectFor(p),
     INTERVENTIONS,
@@ -37,7 +39,9 @@ export function logShown(p: Proposal) {
       marker(p.id),
       p.description,
       '',
-      objective ? `- Objective: ${objective.title}` : null,
+      titles.length
+        ? `- Objective${titles.length > 1 ? 's' : ''}: ${titles.join('; ')}`
+        : null,
       `- Executor: ${p.executor}`,
       `- Decision: _pending_`,
     ]

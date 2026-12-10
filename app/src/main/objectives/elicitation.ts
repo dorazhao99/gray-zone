@@ -5,7 +5,7 @@ import * as repo from '../db/repo';
 import { daysUntil, localDate } from '../../shared/objectivesMd';
 import type { Objective } from '../../shared/types';
 
-/** Active, unexpired objectives, by project then the file's priority order. */
+/** Active, unexpired objectives, by project then the file's order. */
 export function activeObjectives(): Objective[] {
   return repo.listActiveObjectives(localDate());
 }

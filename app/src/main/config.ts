@@ -13,16 +13,16 @@ export interface Config extends UiConfig {
     ingest: string;
     /** Inferring candidate objectives from episodes. */
     learner: string;
-    /** Live "should I intervene?" call; runs every observation. */
-    detector: string;
-    /** Drafting the intervention once the detector fires. */
-    proposer: string;
     /** Computer-use executor loop. */
     computerUse: string;
     /** End-of-day synthesis of actions into project folders. */
     synthesizer: string;
     /** Onboarding: history blocks → personal projects (map + reduce). */
     onboarding: string;
+    /** Assist (hotkey or dwell): project-search agent + proposal. */
+    assist: string;
+    /** Live loop: scores whether an assist proposal is worth showing. */
+    scorer: string;
     /** Claude Code (Agent SDK) executor; undefined = SDK default. */
     claudeCode?: string;
   };
@@ -40,18 +40,31 @@ export interface Config extends UiConfig {
     captionChunkSize: number;
     /** Caption a partial chunk after this much quiet, ms. */
     captionChunkIdleMs: number;
-    /** Minutes of recent operations given to the detector. */
-    detectorContextMinutes: number;
-    /** Most recent actions (stage 2) given to the detector. */
-    detectorRecentActions: number;
-    /** Observation windows older than this are logged but not detected on (backlog). */
+    /** Observation windows older than this are logged but never trigger (backlog). */
     maxDetectAgeSec: number;
   };
   policy: {
+    /** Min gap after a suggestion was shown before the dwell trigger drafts another. */
     minSecondsBetweenProposals: number;
+    /** Min gap between dwell drafts, shown or not (each costs a search + proposal + score). */
+    minSecondsBetweenDrafts: number;
     maxProposalsPerHour: number;
     overlayTimeoutSec: number;
     askPostRating: boolean;
+    /** Live loop: show a proposal only if its worth-showing score is at least this. */
+    minScore: number;
+    /** Dwell trigger: only look for interventions after time on one task. */
+    dwell: {
+      /** Minutes of recent activity (observation windows) that must all be the same task. */
+      windowMinutes: number;
+      /** Min mean pairwise cosine similarity of the windows' operation embeddings. */
+      minSimilarity: number;
+      /** Fraction of the time window the observation windows must span. */
+      minCoverage: number;
+      /** Newest observation window must have ended within this many minutes. */
+      maxStalenessMinutes: number;
+      embeddingModel: string;
+    };
   };
   executor: {
     computerUseMaxSteps: number;
@@ -64,6 +77,19 @@ export interface Config extends UiConfig {
     episodeMinutes: number;
   };
   pauseShortcut: string;
+  /**
+   * On-demand assist. Note: a global shortcut is taken from every app, so the
+   * default Cmd+G disables "Find Next" elsewhere while Gray Zone runs.
+   */
+  assistShortcut: string;
+  assist: {
+    /** Minutes of recent activity the assist looks at. */
+    contextMinutes: number;
+    /** Tool-use turns for the project-search agent. */
+    maxAgentTurns: number;
+    /** Seconds the suggestion card stays up; 0 = until answered. */
+    overlayTimeoutSec: number;
+  };
 }
 
 function defaults(): Config {
@@ -82,14 +108,15 @@ function defaults(): Config {
     defaultCwd: null,
     onboarded: false,
     onboardingDays: 14,
+    devMode: false,
     models: {
       ingest: 'claude-opus-5-5',
       learner: 'claude-opus-5-5',
-      detector: 'claude-opus-5-5',
-      proposer: 'claude-opus-5-5',
       computerUse: 'claude-opus-5-5',
       synthesizer: 'claude-opus-5-5',
       onboarding: 'claude-opus-5-5',
+      assist: 'claude-opus-5-5',
+      scorer: 'claude-sonnet-5-5',
     },
     observer: { maxCaptureEdge: 1920 },
     activity: {
@@ -97,15 +124,22 @@ function defaults(): Config {
       pipelineModel: 'gemini-3-flash-preview',
       captionChunkSize: 10,
       captionChunkIdleMs: 5000,
-      detectorContextMinutes: 15,
-      detectorRecentActions: 8,
       maxDetectAgeSec: 300,
     },
     policy: {
       minSecondsBetweenProposals: 600,
+      minSecondsBetweenDrafts: 300,
       maxProposalsPerHour: 4,
       overlayTimeoutSec: 60,
       askPostRating: true,
+      minScore: 0.6,
+      dwell: {
+        windowMinutes: 5,
+        minSimilarity: 0.7,
+        minCoverage: 0.7,
+        maxStalenessMinutes: 3,
+        embeddingModel: 'gemini-embedding-001',
+      },
     },
     executor: {
       computerUseMaxSteps: 30,
@@ -114,6 +148,8 @@ function defaults(): Config {
     },
     history: { episodeMinutes: 15 },
     pauseShortcut: 'CommandOrControl+Shift+Alt+P',
+    assistShortcut: 'CommandOrControl+G',
+    assist: { contextMinutes: 5, maxAgentTurns: 12, overlayTimeoutSec: 180 },
   };
 }
 
@@ -159,6 +195,7 @@ export function toUiConfig(c: Config): UiConfig {
     defaultCwd,
     onboarded,
     onboardingDays,
+    devMode,
   } = c;
   return {
     dryRun,
@@ -173,6 +210,7 @@ export function toUiConfig(c: Config): UiConfig {
     defaultCwd,
     onboarded,
     onboardingDays,
+    devMode,
   };
 }
 

@@ -7,7 +7,7 @@
 //     → operations → actions (stage 2)
 //
 // Each new observation window (with its operations) is emitted as
-// 'observation'; the orchestrator runs the detector on it.
+// 'observation'; the orchestrator runs the dwell trigger on it.
 import { EventEmitter } from 'node:events';
 import path from 'node:path';
 import { CaptureCoordinator } from './capture/CaptureCoordinator';

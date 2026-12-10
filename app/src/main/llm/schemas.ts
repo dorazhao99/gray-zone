@@ -69,32 +69,6 @@ export const DaySynthesis = z.object({
 });
 export type DaySynthesis = z.infer<typeof DaySynthesis>;
 
-export const Detection = z.object({
-  shouldIntervene: z.boolean(),
-  objectiveId: z
-    .number()
-    .nullable()
-    .describe('id of the objective this serves, or null'),
-  rationale: z.string(),
-  // TODO(research): add fields you want to analyse, e.g. interruptibility,
-  // urgency, confidence, the "moment type" taxonomy you are testing.
-});
-export type Detection = z.infer<typeof Detection>;
-
-export const ProposalDraft = z.object({
-  title: z.string().describe('short, shown as the notification headline'),
-  description: z.string().describe('1-2 sentences shown under the headline'),
-  executor: z.enum(['claude_code', 'computer_use', 'none']),
-  taskPrompt: z
-    .string()
-    .describe('full instructions for the executor if accepted'),
-  cwd: z
-    .string()
-    .nullable()
-    .describe('working directory for claude_code, else null'),
-});
-export type ProposalDraft = z.infer<typeof ProposalDraft>;
-
 // ---------- onboarding (ported from elicitation/projects.py) ----------
 
 const TimedObservation = z.object({
@@ -149,3 +123,81 @@ export const VerbalizedObjectives = z.object({
   ),
 });
 export type VerbalizedObjectives = z.infer<typeof VerbalizedObjectives>;
+
+// ---------- on-demand assist ----------
+
+const AssistCandidate = z.object({
+  summary: z.string().describe('one-line summary of the background task'),
+  anchor: z
+    .string()
+    .describe('the on-screen / recent-activity detail this is anchored in'),
+  agent_does: z
+    .string()
+    .describe('what the agent does in the background and what it produces'),
+  user_still_does: z
+    .string()
+    .describe('what the user has to do with the result, and when'),
+  why_unprompted: z
+    .string()
+    .describe(
+      'why the user would neither ask for this nor do it themselves now',
+    ),
+  background_feasible: z
+    .boolean()
+    .describe('true if an agent can finish it with no user steering'),
+});
+
+const AssistChoice = {
+  best_index: z.number().describe('0-based index of the best candidate'),
+  best_reason: z.string(),
+  title: z.string().describe('short notification headline for the best task'),
+  description: z
+    .string()
+    .describe('1-2 sentences shown under the headline for the best task'),
+};
+
+export const AssistMatch = z.object({
+  weights: z.array(
+    z.object({
+      objective_id: z.number(),
+      status: z.enum(['advanced_by_current', 'dormant', 'hidden']),
+      relevance_now: z.number().describe('0-1'),
+      weight: z.number().describe('0-1'),
+      reason: z.string(),
+    }),
+  ),
+  candidates: z.array(
+    AssistCandidate.extend({
+      objective_ids: z
+        .array(z.number())
+        .describe('ids of the objectives this task serves'),
+    }),
+  ),
+  ...AssistChoice,
+});
+export type AssistMatch = z.infer<typeof AssistMatch>;
+
+export const AssistBaseline = z.object({
+  candidates: z.array(AssistCandidate),
+  ...AssistChoice,
+});
+export type AssistBaseline = z.infer<typeof AssistBaseline>;
+
+/** Live loop: is the assist's chosen proposal worth showing? */
+const Criterion = z.object({
+  score: z.number().describe('0-1'),
+  reason: z.string().describe('evidence for the score'),
+});
+export const InterventionScore = z.object({
+  value: Criterion,
+  non_redundancy: Criterion,
+  ease_of_use: Criterion,
+  preference_fit: Criterion,
+  score: z
+    .number()
+    .describe(
+      '0-1: probability the user would be glad this card was shown now',
+    ),
+  reason: z.string().describe('the deciding reason, 1-2 sentences'),
+});
+export type InterventionScore = z.infer<typeof InterventionScore>;

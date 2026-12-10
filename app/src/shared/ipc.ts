@@ -5,6 +5,7 @@ import type {
   ApiKeyStatus,
   AppStatus,
   ContextRecording,
+  DevEvent,
   ObjectiveSuggestions,
   InferredProject,
   OnboardingProgress,
@@ -30,6 +31,7 @@ export const IPC = {
   listTimeline: 'log:timeline',
   requestPermission: 'permissions:request',
   forceIntervention: 'debug:forceIntervention',
+  runAssist: 'assist:run',
   listProjects: 'projects:list',
   readProjectFile: 'projects:read',
   writeProjectFile: 'projects:write',
@@ -50,6 +52,7 @@ export const IPC = {
   onboardingSaveObjectives: 'onboarding:saveObjectives',
   onboardingTranscribe: 'onboarding:transcribe',
   overlayShow: 'overlay:show',
+  devEvents: 'dev:events',
   overlayRespond: 'overlay:respond',
 } as const;
 
@@ -93,6 +96,8 @@ export interface GrayzoneApi {
   requestPermission(kind: 'accessibility' | 'screen'): Promise<unknown>;
   /** Debug: skip detection and push a canned proposal through the pipeline. */
   forceIntervention(): Promise<void>;
+  /** Same as the assist hotkey: suggest background help for the last few minutes. */
+  runAssist(): Promise<void>;
   // Projects (folders of markdown files):
   listProjects(): Promise<ProjectTree>;
   readProjectFile(project: string, file: string): Promise<string>;
@@ -158,6 +163,8 @@ export interface GrayzoneApi {
     project: string,
     wav: ArrayBuffer,
   ): Promise<ContextRecording>;
+  // Developer HUD window only: the recent decisions, newest first.
+  onDevEvents(cb: (events: DevEvent[]) => void): () => void;
   // Overlay window only:
   onOverlayShow(cb: (p: OverlayPayload) => void): () => void;
   overlayRespond(r: OverlayResponse): void;

@@ -45,7 +45,8 @@ export interface ProjectsChange {
 export interface Proposal {
   id: number;
   detectionId: number | null;
-  objectiveId: number | null;
+  /** Objectives this serves, most relevant first (may be empty). */
+  objectiveIds: number[];
   title: string;
   description: string;
   executor: ExecutorKind;
@@ -54,6 +55,27 @@ export interface Proposal {
   /** Working directory for claude_code executions. */
   cwd: string | null;
   createdAt: string;
+}
+
+/** Result of the dwell trigger (main/intervention/trigger.ts). */
+export interface Trigger {
+  ok: boolean;
+  reason:
+    | 'same_task'
+    | 'cooldown'
+    | 'no_recent_activity'
+    | 'stale'
+    | 'low_coverage'
+    | 'different_tasks'
+    | 'embedding_error';
+  /** Newest action's object_label (or text): the current task. */
+  taskLabel: string | null;
+  /** Start of the earliest action in the window, epoch ms. */
+  taskSince: number | null;
+  /** Min cosine similarity of the window's actions to the newest one. */
+  similarity: number | null;
+  /** Error message when reason is embedding_error. */
+  error?: string;
 }
 
 export type DecisionKind = 'accept' | 'reject' | 'timeout' | 'dismissed';
@@ -128,6 +150,26 @@ export interface UiConfig {
   onboarded: boolean;
   /** Default history window for onboarding, days. */
   onboardingDays: number;
+  /** Developer mode: a floating HUD shows every live-loop decision. */
+  devMode: boolean;
+}
+
+/** One live-loop decision shown in the developer-mode HUD. */
+export interface DevEvent {
+  ts: string;
+  kind:
+    | 'skip'
+    | 'trigger'
+    | 'score'
+    | 'proposal'
+    | 'gated'
+    | 'decision'
+    | 'assist'
+    | 'error';
+  /** Pass / fail colouring; undefined = neutral. */
+  ok?: boolean;
+  title: string;
+  detail?: string;
 }
 
 // ---------- onboarding ----------
@@ -217,23 +259,43 @@ export interface TimelineEntry {
   ts: string;
   app: string | null;
   windowTitle: string | null;
-  shouldIntervene: boolean | null;
+  /** Assist rationale (source, project match). */
   rationale: string | null;
+  /** Worth-showing score and the threshold it was compared to. */
+  score: number | null;
+  scoreThreshold: number | null;
+  /** Why a proposal was not shown (low_score, rate limit, ...). */
+  gatedReason: string | null;
   proposalId: number | null;
   proposalTitle: string | null;
+  proposalDescription: string | null;
   decision: DecisionKind | null;
   decisionReason: string | null;
   executionId: number | null;
   executionStatus: ExecutionStatus | null;
 }
 
-export interface OverlayPayload {
-  /** 'proposal' asks accept/reject; 'rating' asks for a post-execution rating. */
-  mode: 'proposal' | 'rating';
-  proposal: Proposal;
-  executionId?: number;
-  timeoutSec: number;
-}
+export type OverlayPayload =
+  | {
+      /** 'proposal' asks accept/reject; 'rating' asks for a post-execution rating. */
+      mode: 'proposal' | 'rating';
+      proposal: Proposal;
+      executionId?: number;
+      /** Seconds before the card closes itself; 0 = never. */
+      timeoutSec: number;
+      /** Small labels above the title (e.g. project, objective, "NO PROJECT MATCH"). */
+      chips?: string[];
+      /** Extra line under the description (e.g. why this objective, why now). */
+      subtitle?: string;
+    }
+  | {
+      /** Placeholder while an on-demand assist is running, or its error. */
+      mode: 'working';
+      message: string;
+      error?: boolean;
+      timeoutSec: number;
+      chips?: string[];
+    };
 
 export type OverlayResponse =
   | { mode: 'proposal'; decision: Decision }

@@ -24,6 +24,7 @@ import { transcribeRecording } from './onboarding/transcribe';
 import { inferProjects } from './onboarding/projects';
 import { writeProjects } from './onboarding/write';
 import type { Orchestrator } from './orchestrator';
+import { syncDevHud } from './notify/devHud';
 import { reloadProjects } from './projects';
 import { keyStatus, setApiKey } from './secrets';
 import * as store from './projects/store';
@@ -40,6 +41,7 @@ export function registerIpc(orch: Orchestrator) {
     const c = updateConfig(patch);
     orch.applyConfig();
     if (c.projectsDir !== before) reloadProjects();
+    syncDevHud();
     return toUiConfig(c);
   });
   ipcMain.handle(IPC.runIngestion, () => runIngestion());
@@ -51,6 +53,7 @@ export function registerIpc(orch: Orchestrator) {
     (_e, kind: 'accessibility' | 'screen') => orch.requestPermission(kind),
   );
   ipcMain.handle(IPC.forceIntervention, () => orch.forceIntervention());
+  ipcMain.handle(IPC.runAssist, () => orch.assist());
 
   ipcMain.handle(IPC.getApiKeys, () => keyStatus());
   ipcMain.handle(IPC.setApiKey, (_e, name: ApiKeyName, value: string | null) =>

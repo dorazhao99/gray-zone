@@ -70,7 +70,8 @@ CREATE TABLE IF NOT EXISTS detections (
   observation_id INTEGER NOT NULL REFERENCES observations(id),
   ts TEXT NOT NULL,
   should_intervene INTEGER NOT NULL,
-  objective_id INTEGER REFERENCES objectives(id),
+  objective_id INTEGER REFERENCES objectives(id),  -- primary (first) objective
+  objective_ids_json TEXT,          -- every objective it serves, JSON array
   rationale TEXT,
   output_json TEXT,
   model TEXT,
@@ -82,7 +83,8 @@ CREATE TABLE IF NOT EXISTS detections (
 CREATE TABLE IF NOT EXISTS proposals (
   id INTEGER PRIMARY KEY,
   detection_id INTEGER REFERENCES detections(id),
-  objective_id INTEGER REFERENCES objectives(id),
+  objective_id INTEGER REFERENCES objectives(id),  -- primary (first) objective
+  objective_ids_json TEXT,          -- every objective it serves, JSON array
   ts TEXT NOT NULL,
   title TEXT NOT NULL,
   description TEXT NOT NULL,
@@ -102,6 +104,22 @@ CREATE TABLE IF NOT EXISTS decisions (
   decision TEXT NOT NULL,           -- accept | reject | timeout | dismissed
   reason TEXT,
   latency_ms INTEGER
+);
+
+-- Worth-showing score for each assist proposal (live loop gates on it; hotkey
+-- proposals are scored for analysis but always shown).
+CREATE TABLE IF NOT EXISTS proposal_scores (
+  id INTEGER PRIMARY KEY,
+  proposal_id INTEGER NOT NULL REFERENCES proposals(id),
+  ts TEXT NOT NULL,
+  source TEXT NOT NULL,             -- dwell | hotkey
+  score REAL NOT NULL,
+  threshold REAL NOT NULL,
+  output_json TEXT,                 -- per-criterion scores and reasons
+  model TEXT,
+  prompt_version TEXT,
+  latency_ms INTEGER,
+  usage_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS executions (
@@ -197,6 +215,16 @@ CREATE TABLE IF NOT EXISTS actions (
   model TEXT,
   created_at TEXT NOT NULL,
   project TEXT                      -- set by the end-of-day synthesis
+);
+
+-- Embedding of each observation window's operations, for the dwell trigger's
+-- same-task check. One row per window and model; computed once, then cached.
+CREATE TABLE IF NOT EXISTS window_embeddings (
+  window_id TEXT PRIMARY KEY REFERENCES observation_windows(id),
+  model TEXT NOT NULL,
+  dim INTEGER NOT NULL,
+  vector BLOB NOT NULL,             -- Float32Array bytes
+  created_at TEXT NOT NULL
 );
 
 -- One end-of-day synthesis run: actions of a day routed into project folders.

@@ -1,4 +1,4 @@
-// Gate between "the model wants to intervene" and "show the user".
+// Gate between "the scorer says it is worth showing" and "show the user".
 // Every suppression is recorded on the proposal row (gated_reason) so you can
 // study what the policy filtered out.
 import { getConfig } from '../config';
@@ -27,11 +27,12 @@ export function gate(p: Proposal): string | null {
   return null;
 }
 
-/** Cheap check before spending a detector call at all. */
-export function shouldDetect(): boolean {
+/** Cooldown since the last shown suggestion: checked before drafting one at all. */
+export function outsideCooldown(): boolean {
   const { policy } = getConfig();
-  const since = new Date(
-    Date.now() - policy.minSecondsBetweenProposals * 1000,
-  ).toISOString();
-  return repo.shownProposalsSince(since).length === 0;
+  const ago = (sec: number) => new Date(Date.now() - sec * 1000).toISOString();
+  return (
+    repo.shownProposalsSince(ago(policy.minSecondsBetweenProposals)).length ===
+      0 && repo.proposalsCreatedSince(ago(policy.minSecondsBetweenDrafts)) === 0
+  );
 }

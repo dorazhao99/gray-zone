@@ -71,6 +71,13 @@ export function getCapture(id: string): CaptureRow | undefined {
     | undefined;
 }
 
+/** Captures at or after `sinceIso` (ISO-8601 UTC), oldest first. */
+export function capturesSince(sinceIso: string): CaptureRow[] {
+  return getDb()
+    .prepare(`SELECT * FROM captures WHERE ts >= ? ORDER BY id`)
+    .all(sinceIso) as CaptureRow[];
+}
+
 /** Capture ids in order, strictly after `afterId` when given. */
 export function captureIdsAfter(afterId?: string): string[] {
   const rows = (
@@ -256,6 +263,99 @@ export function insertAction(a: {
     for (const opId of a.operationIds) link.run(id, opId);
     return id;
   })();
+}
+
+/** An observation window with its stage-1 operations, for the dwell trigger. */
+export interface WindowOps {
+  id: string;
+  /** ISO-8601 UTC. */
+  start_ts: string;
+  end_ts: string;
+  app: string | null;
+  /** The window's operations, joined with "; ". */
+  ops: string;
+}
+
+/** An observation window for the assist's context. */
+export interface WindowRow {
+  id: string;
+  start_ts: string;
+  end_ts: string;
+  app: string | null;
+  window_title: string | null;
+  capture_ids: string;
+  /** Operations joined with "\n", or null if stage 1 extracted none. */
+  ops: string | null;
+}
+
+/** All observation windows ending at or after `sinceIso` (UTC), oldest first. */
+export function observationWindowsSince(sinceIso: string): WindowRow[] {
+  return getDb()
+    .prepare(
+      `SELECT w.id, w.start_ts, COALESCE(w.end_ts, w.start_ts) AS end_ts, w.app,
+              w.window_title, w.capture_ids, group_concat(o.text, char(10)) AS ops
+       FROM observation_windows w
+       LEFT JOIN operations o ON o.observation_window_id = w.id
+       WHERE w.start_ts IS NOT NULL AND COALESCE(w.end_ts, w.start_ts) >= ?
+       GROUP BY w.id
+       ORDER BY w.start_ts, w.id`,
+    )
+    .all(sinceIso) as WindowRow[];
+}
+
+/** Extracted windows (with operations) ending at or after `sinceIso` (UTC), oldest first. */
+export function windowsWithOpsSince(sinceIso: string): WindowOps[] {
+  return getDb()
+    .prepare(
+      `SELECT w.id, w.start_ts, COALESCE(w.end_ts, w.start_ts) AS end_ts, w.app,
+              group_concat(o.text, '; ') AS ops
+       FROM observation_windows w
+       JOIN operations o ON o.observation_window_id = w.id
+       WHERE w.start_ts IS NOT NULL AND COALESCE(w.end_ts, w.start_ts) >= ?
+       GROUP BY w.id
+       ORDER BY w.start_ts, w.id`,
+    )
+    .all(sinceIso) as WindowOps[];
+}
+
+/** Cached embeddings for these windows under `model`. */
+export function getWindowEmbeddings(
+  ids: string[],
+  model: string,
+): Map<string, Float32Array> {
+  const out = new Map<string, Float32Array>();
+  if (!ids.length) return out;
+  const rows = getDb()
+    .prepare(
+      `SELECT window_id, vector FROM window_embeddings
+       WHERE model = ? AND window_id IN (${ids.map(() => '?').join(',')})`,
+    )
+    .all(model, ...ids) as { window_id: string; vector: Buffer }[];
+  for (const r of rows) {
+    // Copy: the Buffer may be a view into a shared pool.
+    const bytes = new Uint8Array(r.vector);
+    out.set(r.window_id, new Float32Array(bytes.buffer));
+  }
+  return out;
+}
+
+export function insertWindowEmbedding(
+  windowId: string,
+  model: string,
+  vector: Float32Array,
+): void {
+  getDb()
+    .prepare(
+      `INSERT OR REPLACE INTO window_embeddings (window_id, model, dim, vector, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    )
+    .run(
+      windowId,
+      model,
+      vector.length,
+      Buffer.from(vector.buffer, vector.byteOffset, vector.byteLength),
+      now(),
+    );
 }
 
 /** Newest actions first. */

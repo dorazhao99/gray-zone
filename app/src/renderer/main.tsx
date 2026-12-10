@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { Log } from './views/Log';
 import { Onboarding } from './views/Onboarding';
+import { DevHud } from './views/DevHud';
 import { Overlay } from './views/Overlay';
 import { Projects } from './views/Projects';
 import { Status } from './views/Status';
@@ -22,12 +23,14 @@ function App() {
   const route = useHashRoute();
   // First run: send the dashboard to onboarding until it's finished/skipped.
   useEffect(() => {
-    if (route === 'overlay' || route === 'onboarding') return;
+    if (route === 'overlay' || route === 'dev' || route === 'onboarding')
+      return;
     void window.grayzone.getConfig().then((c) => {
       if (!c.onboarded) window.location.hash = '#/onboarding';
     });
   }, []);
   if (route === 'overlay') return <Overlay />;
+  if (route === 'dev') return <DevHud />;
   if (route === 'onboarding') return <Onboarding />;
   const tab = (path: string, label: string) => (
     <a href={`#/${path}`} className={route === path ? 'active' : ''}>

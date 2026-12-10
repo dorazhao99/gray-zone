@@ -317,7 +317,8 @@ export function insertObservation(o: {
 export function insertDetection(d: {
   observationId: number;
   shouldIntervene: boolean;
-  objectiveId: number | null;
+  /** Every objective it serves, most relevant first. */
+  objectiveIds: number[];
   rationale: string;
   output: unknown;
   model: string;
@@ -328,14 +329,15 @@ export function insertDetection(d: {
   return Number(
     getDb()
       .prepare(
-        `INSERT INTO detections (observation_id, ts, should_intervene, objective_id, rationale, output_json, model, prompt_version, latency_ms, usage_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO detections (observation_id, ts, should_intervene, objective_id, objective_ids_json, rationale, output_json, model, prompt_version, latency_ms, usage_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         d.observationId,
         now(),
         d.shouldIntervene ? 1 : 0,
-        d.objectiveId,
+        d.objectiveIds[0] ?? null,
+        json(d.objectiveIds),
         d.rationale,
         json(d.output),
         d.model,
@@ -348,7 +350,8 @@ export function insertDetection(d: {
 
 export function insertProposal(p: {
   detectionId: number | null;
-  objectiveId: number | null;
+  /** Every objective it serves, most relevant first. */
+  objectiveIds: number[];
   title: string;
   description: string;
   executor: ExecutorKind;
@@ -362,12 +365,13 @@ export function insertProposal(p: {
   const id = Number(
     getDb()
       .prepare(
-        `INSERT INTO proposals (detection_id, objective_id, ts, title, description, executor, task_prompt, cwd, model, prompt_version, usage_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO proposals (detection_id, objective_id, objective_ids_json, ts, title, description, executor, task_prompt, cwd, model, prompt_version, usage_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         p.detectionId,
-        p.objectiveId,
+        p.objectiveIds[0] ?? null,
+        json(p.objectiveIds),
         ts,
         p.title,
         p.description,
@@ -386,6 +390,15 @@ export function markProposalGated(id: number, reason: string) {
   getDb()
     .prepare(`UPDATE proposals SET gated_reason = ? WHERE id = ?`)
     .run(reason, id);
+}
+
+/** Any proposal created since `sinceIso`, shown or not. */
+export function proposalsCreatedSince(sinceIso: string): number {
+  return (
+    getDb()
+      .prepare(`SELECT COUNT(*) AS n FROM proposals WHERE ts >= ?`)
+      .get(sinceIso) as { n: number }
+  ).n;
 }
 
 /** Proposals actually shown to the user (not gated) since `sinceIso`. */
@@ -408,6 +421,52 @@ export function recentRejectedProposals(
        WHERE d.decision = 'reject' ORDER BY d.id DESC LIMIT ?`,
     )
     .all(limit) as { title: string; reason: string | null }[];
+}
+
+/** Recent decided proposals (newest first), for the scorer's preference check. */
+export function recentDecisions(
+  limit: number,
+): { title: string; decision: DecisionKind; reason: string | null }[] {
+  return getDb()
+    .prepare(
+      `SELECT p.title, d.decision, d.reason FROM decisions d JOIN proposals p ON p.id = d.proposal_id
+       ORDER BY d.id DESC LIMIT ?`,
+    )
+    .all(limit) as {
+    title: string;
+    decision: DecisionKind;
+    reason: string | null;
+  }[];
+}
+
+export function insertProposalScore(s: {
+  proposalId: number;
+  source: 'dwell' | 'hotkey';
+  score: number;
+  threshold: number;
+  output: unknown;
+  model: string;
+  promptVersion: string;
+  latencyMs: number;
+  usage: unknown;
+}) {
+  getDb()
+    .prepare(
+      `INSERT INTO proposal_scores (proposal_id, ts, source, score, threshold, output_json, model, prompt_version, latency_ms, usage_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    )
+    .run(
+      s.proposalId,
+      now(),
+      s.source,
+      s.score,
+      s.threshold,
+      json(s.output),
+      s.model,
+      s.promptVersion,
+      s.latencyMs,
+      json(s.usage),
+    );
 }
 
 export function insertDecision(
@@ -477,23 +536,23 @@ export function timeline(limit: number): TimelineEntry[] {
   const rows = getDb()
     .prepare(
       `SELECT o.id AS observationId, o.ts, o.app, o.window_title AS windowTitle,
-              d.should_intervene AS shouldIntervene, d.rationale,
+              d.rationale, s.score, s.threshold AS scoreThreshold,
+              p.gated_reason AS gatedReason,
               p.id AS proposalId, p.title AS proposalTitle,
+              p.description AS proposalDescription,
               dc.decision, dc.reason AS decisionReason,
               e.id AS executionId, e.status AS executionStatus
        FROM observations o
        LEFT JOIN detections d ON d.observation_id = o.id
        LEFT JOIN proposals p ON p.detection_id = d.id
+       LEFT JOIN proposal_scores s ON s.proposal_id = p.id
        LEFT JOIN decisions dc ON dc.proposal_id = p.id
        LEFT JOIN executions e ON e.proposal_id = p.id
        WHERE o.skipped_reason IS NULL
        ORDER BY o.id DESC LIMIT ?`,
     )
-    .all(limit) as any[];
-  return rows.map((r) => ({
-    ...r,
-    shouldIntervene: r.shouldIntervene == null ? null : !!r.shouldIntervene,
-  }));
+    .all(limit) as TimelineEntry[];
+  return rows;
 }
 
 // ---------- onboarding ----------

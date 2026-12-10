@@ -10,17 +10,41 @@ import { IPC } from '../../shared/ipc';
 import type { OverlayPayload, OverlayResponse } from '../../shared/types';
 
 const WIDTH = 380;
-const HEIGHT = 240;
+const HEIGHT = 300;
 const MARGIN = 16;
 
+export interface OverlaySize {
+  width: number;
+  height: number;
+}
+
+export interface OverlayHandle {
+  /** Replace the card's content; restarts the timeout from payload.timeoutSec. */
+  update(payload: OverlayPayload): void;
+  /** Resolves with the user's response, or null on timeout / close. */
+  result: Promise<OverlayResponse | null>;
+  /** True once the card has closed (answered, timed out, or closed). */
+  readonly closed: boolean;
+  close(): void;
+}
+
+/** Show a card and wait for the response. */
 export function showOverlay(
   payload: OverlayPayload,
 ): Promise<OverlayResponse | null> {
+  return openOverlay(payload).result;
+}
+
+/** Open a card whose content can be swapped while it is up. */
+export function openOverlay(
+  initial: OverlayPayload,
+  size: OverlaySize = { width: WIDTH, height: HEIGHT },
+): OverlayHandle {
   const { workArea } = screen.getPrimaryDisplay();
   const win = new BrowserWindow({
-    width: WIDTH,
-    height: HEIGHT,
-    x: workArea.x + workArea.width - WIDTH - MARGIN,
+    width: size.width,
+    height: size.height,
+    x: workArea.x + workArea.width - size.width - MARGIN,
     y: workArea.y + MARGIN,
     frame: false,
     resizable: false,
@@ -35,28 +59,52 @@ export function showOverlay(
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   loadRoute(win, 'overlay');
 
-  return new Promise((resolve) => {
-    let done = false;
-    const finish = (r: OverlayResponse | null) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      ipcMain.removeListener(IPC.overlayRespond, onRespond);
-      if (!win.isDestroyed()) win.close();
-      resolve(r);
-    };
-    const onRespond = (e: IpcMainEvent, r: OverlayResponse) => {
-      if (e.sender === win.webContents) finish(r);
-    };
-    ipcMain.on(IPC.overlayRespond, onRespond);
-    win.on('closed', () => finish(null));
-    const timer = setTimeout(() => finish(null), payload.timeoutSec * 1000);
+  let done = false;
+  let loaded = false;
+  let current = initial;
+  let timer: NodeJS.Timeout | undefined;
+  let resolve!: (r: OverlayResponse | null) => void;
+  const result = new Promise<OverlayResponse | null>((r) => (resolve = r));
 
-    win.webContents.once('did-finish-load', () => {
-      win.webContents.send(IPC.overlayShow, payload);
-      win.showInactive();
-    });
+  const finish = (r: OverlayResponse | null) => {
+    if (done) return;
+    done = true;
+    clearTimeout(timer);
+    ipcMain.removeListener(IPC.overlayRespond, onRespond);
+    if (!win.isDestroyed()) win.close();
+    resolve(r);
+  };
+  const onRespond = (e: IpcMainEvent, r: OverlayResponse) => {
+    if (e.sender === win.webContents) finish(r);
+  };
+  const arm = (p: OverlayPayload) => {
+    clearTimeout(timer);
+    if (p.timeoutSec > 0)
+      timer = setTimeout(() => finish(null), p.timeoutSec * 1000);
+  };
+
+  ipcMain.on(IPC.overlayRespond, onRespond);
+  win.on('closed', () => finish(null));
+  arm(initial);
+  win.webContents.once('did-finish-load', () => {
+    loaded = true;
+    win.webContents.send(IPC.overlayShow, current);
+    win.showInactive();
   });
+
+  return {
+    update(p) {
+      if (done) return;
+      current = p;
+      arm(p);
+      if (loaded) win.webContents.send(IPC.overlayShow, p);
+    },
+    result,
+    get closed() {
+      return done;
+    },
+    close: () => finish(null),
+  };
 }
 
 /** Load the renderer at a hash route, in dev or packaged mode. */
