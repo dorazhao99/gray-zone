@@ -1,6 +1,7 @@
 // Structured-output schemas for every LLM stage. Changing a schema changes what
 // gets logged, so bump the matching prompt version in prompts/ when you do.
 import { z } from 'zod';
+import { CAPABILITIES } from '../../shared/types';
 
 export const EpisodeSummary = z.object({
   summary: z
@@ -146,7 +147,7 @@ const AssistCandidate = z.object({
     .boolean()
     .describe('true if an agent can finish it with no user steering'),
   capabilities: z
-    .array(z.enum(['web', 'write_deliverables']))
+    .array(z.enum(CAPABILITIES))
     .describe(
       'the minimum set the agent needs to do the whole task; empty = suggestion only (nothing runs)',
     ),

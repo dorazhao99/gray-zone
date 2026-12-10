@@ -32,8 +32,7 @@ const api: GrayzoneApi = {
   createProject: (name) => ipcRenderer.invoke(IPC.createProject, name),
   renameProject: (from, to) => ipcRenderer.invoke(IPC.renameProject, from, to),
   deleteProject: (name) => ipcRenderer.invoke(IPC.deleteProject, name),
-  openDeliverables: (name) =>
-    ipcRenderer.invoke(IPC.openDeliverables, name),
+  openDeliverables: (name) => ipcRenderer.invoke(IPC.openDeliverables, name),
   onProjectsChanged: (cb) => subscribe(IPC.projectsChanged, cb),
   getApiKeys: () => ipcRenderer.invoke(IPC.getApiKeys),
   setApiKey: (name, value) => ipcRenderer.invoke(IPC.setApiKey, name, value),
@@ -65,6 +64,7 @@ const api: GrayzoneApi = {
   onDevEvents: (cb) => subscribe(IPC.devEvents, cb),
   overlayRespond: (r) => ipcRenderer.send(IPC.overlayRespond, r),
   openReport: (p) => ipcRenderer.invoke(IPC.openReport, p),
+  replayExecute: (id) => ipcRenderer.invoke(IPC.replayExecute, id),
 };
 
 contextBridge.exposeInMainWorld('grayzone', api);

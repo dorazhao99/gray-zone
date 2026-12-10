@@ -106,11 +106,36 @@ export interface TaskPrompt extends Prompt {
 /** What each assist candidate may use if accepted. Appended to every assist task. */
 const CAPABILITY_RULE = `
 
-For every task, also choose its capabilities: the MINIMUM set an agent needs to do the whole task on its own.
-- "web": use a fresh tab in the user's Chrome to search, read and compare websites, and collect facts, links, dates, prices or options. It must not log in, buy, post, send messages, or submit forms.
-- "write_deliverables": create files (a draft, notes, a table, a comparison, a script) in the project's deliverables folder. It can only read and write inside that folder; it cannot see the user's other files or apps.
-Examples: looking something up and reporting back → ["web"]. Drafting a document from what is already in the context → ["write_deliverables"]. Researching options and writing them up as a file → ["web", "write_deliverables"]. Needs the user's other files, apps, accounts, or a decision from the user, or is advice they can act on directly → [] (suggestion only).
-Every run ends with a short written report to the user, so a task whose whole output is a summary needs no write_deliverables. Give capabilities_reason in one sentence. If you choose any capability, write agent_does as clear instructions for the agent: what to look up or produce, and what the result should contain.`;
+For every task, also choose its capabilities: the MINIMUM set of permissions an agent needs to complete the whole task independently.
+
+Available capabilities:
+- "web": use the user's browser to search, navigate, read, and compare publicly available websites. Collect information, facts, links, dates, prices, or options.
+- "read_workspace": discover, open, search, and read relevant existing files, applications, browser tabs, and authenticated services in the user's workspace. This includes local files, Google Drive, Overleaf, email, calendars, code repositories, and other applications the user already has access to. Must not modify their contents.
+- "write_deliverables": create new local files, including documents, notes, spreadsheets, presentations, scripts, and other artifacts. May freely revise files it creates during the task. Must not overwrite or modify pre-existing user files.
+- "create_in_workspace": create and populate new artifacts directly within the user's existing applications and services, such as a Google Sheet, Google Doc, slide deck, email draft, Overleaf project, or code file. May freely revise newly created artifacts. Must not modify existing artifacts, publish, send, or share anything with additional people.
+- "suggest_edits": prepare and stage proposed changes to existing user artifacts without directly modifying their accepted contents. Always use the application's native suggesting, track changes, or equivalent review mode when available. For code, prepare a patch. For applications without a suggestion mechanism, create a separate revised copy or reviewable diff. Proposed changes should be ready for the user to accept or reject with minimal additional effort. Never accept or apply suggestions on the user's behalf.
+- "execute_code": run scripts, analyses, tests, and computational workflows to produce or validate results. May generate intermediate artifacts and use authorized inputs. Must not modify existing user files, change system configurations, install software globally, or execute destructive commands. Any proposed modifications to existing code must use "suggest_edits".
+
+Universal restrictions. Regardless of assigned capabilities, the agent must not:
+- Delete, trash, overwrite, or directly modify pre-existing user files or data.
+- Accept its own suggested changes.
+- Send messages, publish content, submit forms, or otherwise communicate on the user's behalf.
+- Make purchases, payments, bookings, or other commitments.
+- Change account settings, credentials, sharing permissions, or security configurations.
+- Expose private user information to unauthorized external services.
+- Make consequential decisions on the user's behalf.
+
+Favor tasks where the agent produces a useful, completed artifact over ones that merely give instructions or recommendations. When possible, have it produce the result directly in the application or workspace where the user would naturally use it. The agent can discover relevant resources itself, so the user need not give exact filenames, URLs, or locations. If a task needs a prohibited action, the agent does the useful preparatory work and leaves the final action to the user.
+
+Examples:
+- Researching a topic and reporting back → ["web"]
+- Drafting a document from information already in context → ["write_deliverables"]
+- Creating a Google Sheet comparing online research findings → ["web", "create_in_workspace"]
+- Finding relevant papers in the user's files and synthesizing them into a Google Doc → ["read_workspace", "create_in_workspace"]
+- Proposing literature-backed additions to an existing manuscript in suggesting mode → ["web", "read_workspace", "suggest_edits"]
+- Needs a decision from the user, or is advice they can act on directly → [] (suggestion only)
+
+Every run ends with a short written report to the user, so a task whose whole output is a summary needs no file or artifact capability. Give capabilities_reason in one sentence. If you choose any capability, write agent_does as clear instructions for the agent: what to look up, read or produce, where to put it, and what the result should contain.`;
 
 export const assistSearchPrompt: TaskPrompt = {
   version: 'assist-search-v2',
@@ -123,7 +148,7 @@ Then call submit exactly once. Use the project folder name exactly as list_proje
 };
 
 export const assistMatchPrompt: TaskPrompt = {
-  version: 'assist-match-v5',
+  version: 'assist-match-v6',
   system: `You are an AI agent that runs tasks in the background for a person while they keep working. You run either because the person pressed a help hotkey or because they have spent several minutes on one task (the activity block says which). You can see their last few minutes of activity, their screen, and the objectives they confirmed for the project they are working on. Refer to the person as "the user".`,
   task: `The immediate task and the project it belongs to are given above.
 
@@ -147,7 +172,7 @@ Step 3: Pick the single best task (best_index, 0-based) by expected value to the
 };
 
 export const assistMatchHotKeyPrompt: TaskPrompt = {
-  version: 'assist-match-hotkey-v3',
+  version: 'assist-match-hotkey-v4',
   system: `You are a background agent. The user pressed a help hotkey while working. You can see their screen, their last few minutes of activity, their immediate task, and the objectives they confirmed for this project. The hotkey tells you when help was requested. Use the activity to understand what kind of help would be valuable. Refer to the person as "the user".`,
   task: `The immediate task, project, and confirmed project objectives are given above.
   
@@ -175,7 +200,7 @@ export const assistMatchHotKeyPrompt: TaskPrompt = {
 };
 
 export const assistBaselinePrompt: TaskPrompt = {
-  version: 'assist-baseline-v4',
+  version: 'assist-baseline-v5',
   system: `You are an AI agent that runs tasks in the background for a person while they keep working. You run either because the person pressed a help hotkey or because they have spent several minutes on one task (the activity block says which). You can see their last few minutes of activity and their screen. Refer to the person as "the user".`,
   task: `The user's recent activity did not match any of their known projects.
 
@@ -194,13 +219,13 @@ Then pick the single best (best_index, 0-based) and write its title as a short n
 // log tells runs apart.
 
 export const assistHotkeyMatchPrompt: TaskPrompt = {
-  version: 'assist-hotkey-match-v3',
+  version: 'assist-hotkey-match-v4',
   system: `You are an AI agent that runs tasks in the background for a person while they keep working. The person just pressed a "help me" hotkey: they are explicitly asking for help right now. You can see their last few minutes of activity, their screen, and the objectives they confirmed for the project they are working on. Refer to the person as "the user".`,
   task: assistMatchPrompt.task,
 };
 
 export const assistHotkeyBaselinePrompt: TaskPrompt = {
-  version: 'assist-hotkey-baseline-v3',
+  version: 'assist-hotkey-baseline-v4',
   system: `You are an AI agent that runs tasks in the background for a person while they keep working. The person just pressed a "help me" hotkey: they are explicitly asking for help right now. You can see their last few minutes of activity and their screen. Refer to the person as "the user".`,
   task: assistBaselinePrompt.task,
 };

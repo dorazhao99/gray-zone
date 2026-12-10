@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import type { OverlayPayload } from '../../shared/types';
+import { capabilityLabel, type OverlayPayload } from '../../shared/types';
 
 const api = window.grayzone;
 
@@ -203,9 +203,7 @@ export function Overlay() {
                 ? 'Suggestion only (nothing will run)'
                 : p.proposal.executor === 'agent'
                   ? `Agent · ${p.proposal.capabilities
-                      .map((c) =>
-                        c === 'web' ? 'web' : 'writes to deliverables',
-                      )
+                      .map(capabilityLabel)
                       .join(', ')}`
                   : `via ${p.proposal.executor}${p.proposal.cwd ? ` in ${p.proposal.cwd}` : ''}`}
             </div>

@@ -21,6 +21,7 @@ import { scoreDetail, scoreProposal } from './assist/score';
 import * as interventionsLog from './projects/interventionsLog';
 import { SynthesisScheduler, type SynthesisResult } from './projects/synthesis';
 import { checkPermissions } from './permissions';
+import { CAPABILITIES } from '../shared/types';
 import type {
   AppStatus,
   OrchestratorState,
@@ -33,6 +34,18 @@ export class Orchestrator extends EventEmitter {
   private lastObservationAt: string | null = null;
   private lastError: string | null = null;
   private assisting = false;
+  /**
+   * A dwell check/assist is running. Set synchronously, before the first
+   * await, so sibling windows from the same stage-1 batch (PipelineService
+   * extracts windows in parallel and emits one 'observation' per window, all
+   * within milliseconds) can't each pass the idle check and start their own
+   * assist. trigger() looks at the same activity for all of them, so they are
+   * the same task by construction.
+   */
+  private dwellInFlight = false;
+  /** Last dwell fire that went on to run an assist (epoch ms + task span). */
+  private lastDwellFire: { at: number; taskSince: number | null } | null =
+    null;
   private activity = new ActivityService();
   readonly synthesis = new SynthesisScheduler(
     () => this.activity.flush(),
@@ -111,8 +124,28 @@ export class Orchestrator extends EventEmitter {
             : undefined;
     // Dwell trigger: cooldown since the last suggestion + same task for the
     // last few minutes (embedding similarity of observation windows).
-    let dwell: Trigger | null = null;
     const where = `${win.appName || '?'} — ${win.windowTitle || '?'}`;
+    // One dwell check at a time: windows that land while another window's
+    // check/assist is running fold into it instead of firing again.
+    if (!skippedReason && this.dwellInFlight)
+      skippedReason = 'dwell:coalesced(in_flight)';
+    // Claim before the first await (see dwellInFlight).
+    const claimed = !skippedReason;
+    if (claimed) this.dwellInFlight = true;
+    try {
+      await this.dwellFire(win, where, skippedReason);
+    } finally {
+      if (claimed) this.dwellInFlight = false;
+    }
+  }
+
+  /** Body of handleObservation, run while holding dwellInFlight (if not skipped). */
+  private async dwellFire(
+    win: AnnotatedObservation,
+    where: string,
+    skippedReason: string | undefined,
+  ) {
+    let dwell: Trigger | null = null;
     if (skippedReason) {
       devEvent({
         kind: 'skip',
@@ -135,6 +168,19 @@ export class Orchestrator extends EventEmitter {
       }
       if (!dwell.ok) skippedReason = triggerSkipReason(dwell);
       devEvent(triggerEvent(dwell, where));
+      // Same task as a fire inside the draft cooldown: fold into that assist.
+      // (Covers assists that failed before writing a proposal row, which
+      // outsideCooldown() can't see, and windows whose stage 1 finished late.)
+      const merged = dwell.ok ? this.coalesceWithLastFire(dwell) : null;
+      if (merged) {
+        skippedReason = merged;
+        devEvent({
+          kind: 'skip',
+          ok: false,
+          title: `coalesced: same task as the fire ${merged.match(/\d+s/)?.[0] ?? ''} ago`,
+          detail: where,
+        });
+      }
     }
     const observationId = repo.insertObservation({
       imagePath: win.screenshotPath ?? null,
@@ -146,6 +192,7 @@ export class Orchestrator extends EventEmitter {
     });
     if (skippedReason || !dwell?.ok) return;
     this.lastObservationAt = new Date().toISOString();
+    this.lastDwellFire = { at: Date.now(), taskSince: dwell.taskSince };
     try {
       // Draft first, then decide whether it is worth showing.
       this.setState('proposing');
@@ -203,6 +250,22 @@ export class Orchestrator extends EventEmitter {
     } finally {
       if (this.state !== 'paused') this.setState('idle');
     }
+  }
+
+  /**
+   * skipped_reason if this fire is the same task as the last dwell fire and
+   * within the draft cooldown (policy.minSecondsBetweenDrafts), else null.
+   * Same task = this fire's dwell span started before the last fire, i.e. it
+   * is judged on overlapping activity; a task that began after the last fire
+   * is new and may fire.
+   */
+  private coalesceWithLastFire(t: Trigger, now = Date.now()): string | null {
+    const last = this.lastDwellFire;
+    if (!last) return null;
+    const ago = now - last.at;
+    if (ago >= getConfig().policy.minSecondsBetweenDrafts * 1000) return null;
+    if (t.taskSince != null && t.taskSince > last.at) return null;
+    return `dwell:coalesced(${Math.round(ago / 1000)}s)`;
   }
 
   /** Show a proposal, record the decision, execute if accepted. */
@@ -402,7 +465,50 @@ export class Orchestrator extends EventEmitter {
   }
 
   /**
-   * Debug: run an agent task with every capability (web + write_deliverables)
+   * Log "Replay": run a past proposal again (same task prompt, executor and
+   * capabilities), as a new execution row, then show the results card.
+   */
+  async replay(
+    proposalId: number,
+  ): Promise<{ status: string; summary: string | null }> {
+    if (this.state === 'executing' || this.state === 'awaiting_decision')
+      throw new Error(`busy (${this.state}); try again when it finishes`);
+    const proposal = repo.getProposal(proposalId);
+    if (!proposal) throw new Error(`proposal ${proposalId} not found`);
+    if (proposal.executor === 'none')
+      throw new Error('suggestion only: nothing to run');
+    const prev = this.state;
+    this.setState('executing');
+    devEvent({
+      kind: 'decision',
+      ok: true,
+      title: `replay: ${proposal.title}`,
+      detail: proposal.capabilities.join(', ') || proposal.executor,
+    });
+    try {
+      if (proposal.executor === 'agent' && !getConfig().dryRun) {
+        // Same check as assist: drop web if the browser is unreachable.
+        await pingBrowser().catch((err) => {
+          if (proposal.capabilities.includes('web')) throw err;
+        });
+      }
+      const result = await execute(proposal);
+      logSafely(() =>
+        interventionsLog.logExecution(
+          proposal,
+          result.status,
+          result.reportPath,
+        ),
+      );
+      if (result.status !== 'dry_run') void this.showResult(proposal, result);
+      return { status: result.status, summary: result.summary };
+    } finally {
+      this.setState(prev === 'paused' ? 'paused' : 'idle');
+    }
+  }
+
+  /**
+   * Debug: run an agent task with every capability
    * straight away, no suggestion card, then show the results card.
    */
   async testAgent(prompt: string) {
@@ -429,7 +535,7 @@ export class Orchestrator extends EventEmitter {
       title: 'Agent test',
       description: prompt,
       executor: 'agent',
-      capabilities: ['web', 'write_deliverables'],
+      capabilities: [...CAPABILITIES],
       taskPrompt: prompt,
       cwd: null,
     });

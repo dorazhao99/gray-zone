@@ -2,14 +2,20 @@
 // activity → project-search agent → (project) weighted objectives + background
 // proposal, or (no project) a plain proactive suggestion. Logged as
 // observation → detection (full output) → proposal. The model picks the
-// capabilities each task needs (web, write_deliverables); resolveCapabilities()
-// keeps only those that are enabled and reachable. Any left → executor 'agent',
+// capabilities each task needs (see Capability in shared/types);
+// resolveCapabilities() keeps only those that are enabled and reachable. Any left → executor 'agent',
 // none → suggestion only. The live loop then scores the proposal (score.ts).
 import { getConfig } from '../config';
 import * as repo from '../db/repo';
 import { assistPrompts, assistSearchPrompt } from '../llm/prompts';
 import type { AssistBaseline, AssistMatch } from '../llm/schemas';
-import type { Capability, Objective, Proposal } from '../../shared/types';
+import {
+  BROWSER_CAPABILITIES,
+  capabilityLabel,
+  type Capability,
+  type Objective,
+  type Proposal,
+} from '../../shared/types';
 import { pingBrowser } from '../executor/agentExecutor';
 import type { RecentContext } from './context';
 import type { ProjectMatch } from './fsAgent';
@@ -210,10 +216,6 @@ export async function runAssist(opts: AssistOptions): Promise<AssistOutcome> {
   return { proposal, chips, subtitle, ctx, match: m, objectives, result };
 }
 
-/** Chip text for a capability. */
-export const capabilityLabel = (c: Capability) =>
-  c === 'web' ? 'web' : 'writes to deliverables';
-
 /**
  * The model's capability choice, minus anything disabled in config or not
  * reachable right now. Every dropped capability is reported to the dev panel.
@@ -242,12 +244,24 @@ async function resolveCapabilities(best: {
     drop(cap, 'disabled in config (assist.capabilities)');
     return false;
   });
-  if (caps.includes('web')) {
+  if (caps.some((cap) => BROWSER_CAPABILITIES.includes(cap))) {
     try {
       await pingBrowser();
     } catch (err) {
-      drop('web', err instanceof Error ? err.message : String(err));
+      // web is browser-only; the others still work on local files.
+      const why = err instanceof Error ? err.message : String(err);
+      if (caps.includes('web')) drop('web', why);
       caps = caps.filter((cap) => cap !== 'web');
+      const localOnly = caps.filter((cap) =>
+        BROWSER_CAPABILITIES.includes(cap),
+      );
+      if (localOnly.length)
+        devEvent({
+          kind: 'assist',
+          ok: false,
+          title: `browser unreachable: ${localOnly.join(', ')} limited to local files`,
+          detail: why,
+        });
     }
   }
   devEvent({
@@ -270,8 +284,11 @@ function agentTask(
 ) {
   const context = `Context: while you work, the user is ${immediate}. This task was suggested because of: ${anchor}`;
   if (!caps.length) return `${agentDoes}\n\n${context}`;
-  const output = caps.includes('write_deliverables')
-    ? 'Save what you produce as files in the deliverables folder (your working directory), then finish with a concise markdown report that lists the files.'
+  const makesArtifacts = caps.some(
+    (c) => c !== 'web' && c !== 'read_workspace',
+  );
+  const output = makesArtifacts
+    ? 'Put what you produce where the instructions say (new local files go in the deliverables folder, your working directory), then finish with a concise markdown report that lists every file, artifact link, or staged suggestion you created.'
     : 'Finish with a concise markdown report: a one-line answer first, then the key findings as bullets, with a link for every source.';
   return `${agentDoes}\n\n${context}\n\n${output} The report is saved to the project's deliverables folder and shown to the user.`;
 }

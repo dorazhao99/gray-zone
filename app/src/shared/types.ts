@@ -5,22 +5,50 @@ export type ExecutorKind = 'agent' | 'claude_code' | 'computer_use' | 'none';
 
 /**
  * What the agent executor may use for one task (main/executor/agentExecutor.ts).
- * web: the user's Chrome via open-browser-use. write_deliverables: read/write
- * files, only inside the project's deliverables/ folder.
+ * The model picks the minimum set (prompt: CAPABILITY_RULE).
+ *   web                 public websites, in the user's Chrome (open-browser-use)
+ *   read_workspace      read the user's local files and signed-in apps / tabs
+ *   write_deliverables  create files in the project's deliverables/ folder
+ *   create_in_workspace create NEW artifacts in the user's apps (Sheet, Doc, …)
+ *   suggest_edits       stage changes to existing artifacts (suggesting mode,
+ *                       patch, or revised copy); never applied directly
+ *   execute_code        run scripts / analyses (Bash, sandboxed to deliverables/)
  */
-export type Capability = 'web' | 'write_deliverables';
-export const CAPABILITIES: Capability[] = ['web', 'write_deliverables'];
+export const CAPABILITIES = [
+  'web',
+  'read_workspace',
+  'write_deliverables',
+  'create_in_workspace',
+  'suggest_edits',
+  'execute_code',
+] as const;
+export type Capability = (typeof CAPABILITIES)[number];
+
+/** Capabilities that act through the user's Chrome (open-browser-use). */
+export const BROWSER_CAPABILITIES: readonly Capability[] = [
+  'web',
+  'read_workspace',
+  'create_in_workspace',
+  'suggest_edits',
+];
+
+/** Short chip / card text for a capability. */
+export const capabilityLabel = (c: Capability): string =>
+  ({
+    web: 'web',
+    read_workspace: 'reads your workspace',
+    write_deliverables: 'writes to deliverables',
+    create_in_workspace: 'creates in your apps',
+    suggest_edits: 'suggests edits',
+    execute_code: 'runs code',
+  })[c];
 
 /**
  * DB status. objectives.md "suggested" ↔ candidate; an objective removed
  * from its file becomes rejected.
  */
 export type ObjectiveStatus =
-  | 'candidate'
-  | 'active'
-  | 'paused'
-  | 'done'
-  | 'rejected';
+  'candidate' | 'active' | 'paused' | 'done' | 'rejected';
 
 export interface Objective {
   id: number;
@@ -96,11 +124,7 @@ export interface Decision {
 }
 
 export type ExecutionStatus =
-  | 'running'
-  | 'succeeded'
-  | 'failed'
-  | 'aborted'
-  | 'dry_run';
+  'running' | 'succeeded' | 'failed' | 'aborted' | 'dry_run';
 
 export type OrchestratorState =
   | 'paused'
@@ -196,10 +220,7 @@ export interface ApiKeyStatus {
 export type ScreenshotMode = 'auto' | 'raw' | 'transcribed';
 
 export type SourceKind =
-  | 'claude_code'
-  | 'screenshots'
-  | 'grayzone_captures'
-  | 'imessage';
+  'claude_code' | 'screenshots' | 'grayzone_captures' | 'imessage';
 
 /** A data source found (or not) on this machine. */
 export interface SourceInfo {

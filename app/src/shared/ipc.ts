@@ -57,6 +57,7 @@ export const IPC = {
   overlayShow: 'overlay:show',
   devEvents: 'dev:events',
   overlayRespond: 'overlay:respond',
+  replayExecute: 'log:replay',
 } as const;
 
 export interface SynthesisSummary {
@@ -101,10 +102,12 @@ export interface GrayzoneApi {
   forceIntervention(): Promise<void>;
   /** Same as the assist hotkey: suggest background help for the last few minutes. */
   runAssist(): Promise<void>;
+  /** Log "Replay": run a past proposal again as a new execution. */
+  replayExecute(
+    proposalId: number,
+  ): Promise<{ status: string; summary: string | null }>;
   /** Run an agent task (web + deliverables) now, skipping the suggestion card. */
-  testAgent(
-    prompt?: string,
-  ): Promise<{
+  testAgent(prompt?: string): Promise<{
     status: string;
     summary: string | null;
     reportPath: string | null;

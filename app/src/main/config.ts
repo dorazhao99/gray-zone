@@ -3,7 +3,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import type { Capability, UiConfig } from '../shared/types';
+import { CAPABILITIES, type Capability, type UiConfig } from '../shared/types';
 
 export interface Config extends UiConfig {
   /** Root for captures, DB, and other research data. */
@@ -111,7 +111,7 @@ function defaults(): Config {
     userName: 'the user',
     projectsDir: path.join(app.getPath('userData'), 'projects'),
     synthesisTime: '21:00',
-    appBlocklist: ['1Password', 'Keychain Access', 'Messages'],
+    appBlocklist: ['1Password', 'Keychain Access'],
     historyScreenshotDir: null,
     historyScreenshotMode: 'auto',
     historyActivityLogPath: null,
@@ -144,7 +144,7 @@ function defaults(): Config {
       maxProposalsPerHour: 4,
       overlayTimeoutSec: 60,
       askPostRating: true,
-      minScore: 0.6,
+      minScore: 0.5,
       dwell: {
         windowMinutes: 5,
         minSimilarity: 0.7,
@@ -167,7 +167,7 @@ function defaults(): Config {
       contextMinutes: 5,
       maxAgentTurns: 12,
       overlayTimeoutSec: 180,
-      capabilities: ['web', 'write_deliverables'],
+      capabilities: [...CAPABILITIES],
     },
   };
 }

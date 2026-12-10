@@ -53,6 +53,9 @@ export function registerIpc(orch: Orchestrator) {
     (_e, kind: 'accessibility' | 'screen') => orch.requestPermission(kind),
   );
   ipcMain.handle(IPC.forceIntervention, () => orch.forceIntervention());
+  ipcMain.handle(IPC.replayExecute, (_e, proposalId: number) =>
+    orch.replay(proposalId),
+  );
   ipcMain.handle(IPC.runAssist, () => orch.assist());
   ipcMain.handle(IPC.testAgent, (_e, prompt?: string) =>
     orch.testAgent(prompt?.trim() || DEFAULT_AGENT_TEST),

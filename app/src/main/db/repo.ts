@@ -192,8 +192,7 @@ export function listProjectObjectives(project: string): Objective[] {
 
 export function getObjective(id: number): Objective | undefined {
   const r = getDb().prepare(`SELECT * FROM objectives WHERE id = ?`).get(id) as
-    | ObjectiveRow
-    | undefined;
+    ObjectiveRow | undefined;
   return r && toObjective(r);
 }
 
@@ -388,6 +387,53 @@ export function insertProposal(p: {
       ).lastInsertRowid,
   );
   return { id, createdAt: ts, ...p, capabilities: p.capabilities ?? [] };
+}
+
+/** One proposal by id, as the executor needs it (null if missing). */
+export function getProposal(id: number): Proposal | null {
+  const r = getDb()
+    .prepare(
+      `SELECT id, detection_id, objective_id, objective_ids_json, ts, title, description, executor, capabilities_json, task_prompt, cwd
+       FROM proposals WHERE id = ?`,
+    )
+    .get(id) as
+    | {
+        id: number;
+        detection_id: number | null;
+        objective_id: number | null;
+        objective_ids_json: string | null;
+        ts: string;
+        title: string;
+        description: string;
+        executor: ExecutorKind;
+        capabilities_json: string | null;
+        task_prompt: string;
+        cwd: string | null;
+      }
+    | undefined;
+  if (!r) return null;
+  const parse = <T>(s: string | null, fallback: T): T => {
+    try {
+      return s ? (JSON.parse(s) as T) : fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  return {
+    id: r.id,
+    detectionId: r.detection_id,
+    objectiveIds: parse<number[]>(
+      r.objective_ids_json,
+      r.objective_id != null ? [r.objective_id] : [],
+    ),
+    title: r.title,
+    description: r.description,
+    executor: r.executor,
+    capabilities: parse<Capability[]>(r.capabilities_json, []),
+    taskPrompt: r.task_prompt,
+    cwd: r.cwd,
+    createdAt: r.ts,
+  };
 }
 
 export function markProposalGated(id: number, reason: string) {
