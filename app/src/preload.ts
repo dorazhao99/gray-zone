@@ -23,6 +23,7 @@ const api: GrayzoneApi = {
   requestPermission: (kind) => ipcRenderer.invoke(IPC.requestPermission, kind),
   forceIntervention: () => ipcRenderer.invoke(IPC.forceIntervention),
   runAssist: () => ipcRenderer.invoke(IPC.runAssist),
+  testAgent: (prompt) => ipcRenderer.invoke(IPC.testAgent, prompt),
   listProjects: () => ipcRenderer.invoke(IPC.listProjects),
   readProjectFile: (project, file) =>
     ipcRenderer.invoke(IPC.readProjectFile, project, file),
@@ -31,6 +32,8 @@ const api: GrayzoneApi = {
   createProject: (name) => ipcRenderer.invoke(IPC.createProject, name),
   renameProject: (from, to) => ipcRenderer.invoke(IPC.renameProject, from, to),
   deleteProject: (name) => ipcRenderer.invoke(IPC.deleteProject, name),
+  openDeliverables: (name) =>
+    ipcRenderer.invoke(IPC.openDeliverables, name),
   onProjectsChanged: (cb) => subscribe(IPC.projectsChanged, cb),
   getApiKeys: () => ipcRenderer.invoke(IPC.getApiKeys),
   setApiKey: (name, value) => ipcRenderer.invoke(IPC.setApiKey, name, value),
@@ -61,6 +64,7 @@ const api: GrayzoneApi = {
   onOverlayShow: (cb) => subscribe(IPC.overlayShow, cb),
   onDevEvents: (cb) => subscribe(IPC.devEvents, cb),
   overlayRespond: (r) => ipcRenderer.send(IPC.overlayRespond, r),
+  openReport: (p) => ipcRenderer.invoke(IPC.openReport, p),
 };
 
 contextBridge.exposeInMainWorld('grayzone', api);

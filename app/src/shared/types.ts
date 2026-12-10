@@ -1,7 +1,15 @@
 // Domain types shared by the main process and the renderer.
 // LLM output schemas (zod) live in main/llm/schemas.ts.
 
-export type ExecutorKind = 'claude_code' | 'computer_use' | 'none';
+export type ExecutorKind = 'agent' | 'claude_code' | 'computer_use' | 'none';
+
+/**
+ * What the agent executor may use for one task (main/executor/agentExecutor.ts).
+ * web: the user's Chrome via open-browser-use. write_deliverables: read/write
+ * files, only inside the project's deliverables/ folder.
+ */
+export type Capability = 'web' | 'write_deliverables';
+export const CAPABILITIES: Capability[] = ['web', 'write_deliverables'];
 
 /**
  * DB status. objectives.md "suggested" ↔ candidate; an objective removed
@@ -50,6 +58,8 @@ export interface Proposal {
   title: string;
   description: string;
   executor: ExecutorKind;
+  /** For executor 'agent': what it may use. Empty otherwise. */
+  capabilities: Capability[];
   /** Prompt handed to the executor if accepted. */
   taskPrompt: string;
   /** Working directory for claude_code executions. */
@@ -287,6 +297,12 @@ export type OverlayPayload =
       chips?: string[];
       /** Extra line under the description (e.g. why this objective, why now). */
       subtitle?: string;
+      /** Rating mode: what the execution produced, shown above the rating. */
+      result?: {
+        status: string;
+        summary: string | null;
+        reportPath: string | null;
+      };
     }
   | {
       /** Placeholder while an on-demand assist is running, or its error. */

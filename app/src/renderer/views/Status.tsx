@@ -20,6 +20,9 @@ export function Status() {
     setConfig(await api.setConfig(patch));
     setStatus(await api.getStatus());
   };
+  const [agentPrompt, setAgentPrompt] = useState(
+    'Open Google and search for events near me, then save a short list of the best ones to deliverables',
+  );
   const run = async (label: string, fn: () => Promise<unknown>) => {
     setMsg(`${label}…`);
     try {
@@ -219,6 +222,19 @@ export function Status() {
             onChange={(v) => save({ defaultCwd: v })}
           />
         </label>
+        <label>
+          Agent test prompt (runs with web + writes to deliverables){' '}
+          <input
+            type="text"
+            value={agentPrompt}
+            onChange={(e) => setAgentPrompt(e.target.value)}
+          />
+        </label>
+        <button
+          onClick={() => run('Test agent', () => api.testAgent(agentPrompt))}
+        >
+          Test agent
+        </button>
         <label>
           Never record these apps (names or bundle ids, comma-separated){' '}
           <input

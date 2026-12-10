@@ -1,5 +1,6 @@
 // Thin insert/query helpers. Keep SQL here so the pipeline modules stay readable.
 import type {
+  Capability,
   DecisionKind,
   ExecutionStatus,
   ExecutorKind,
@@ -355,6 +356,8 @@ export function insertProposal(p: {
   title: string;
   description: string;
   executor: ExecutorKind;
+  /** For executor 'agent'; defaults to none. */
+  capabilities?: Capability[];
   taskPrompt: string;
   cwd: string | null;
   model?: string;
@@ -365,8 +368,8 @@ export function insertProposal(p: {
   const id = Number(
     getDb()
       .prepare(
-        `INSERT INTO proposals (detection_id, objective_id, objective_ids_json, ts, title, description, executor, task_prompt, cwd, model, prompt_version, usage_json)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO proposals (detection_id, objective_id, objective_ids_json, ts, title, description, executor, capabilities_json, task_prompt, cwd, model, prompt_version, usage_json)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         p.detectionId,
@@ -376,6 +379,7 @@ export function insertProposal(p: {
         p.title,
         p.description,
         p.executor,
+        json(p.capabilities ?? []),
         p.taskPrompt,
         p.cwd,
         p.model ?? null,
@@ -383,7 +387,7 @@ export function insertProposal(p: {
         json(p.usage),
       ).lastInsertRowid,
   );
-  return { id, createdAt: ts, ...p };
+  return { id, createdAt: ts, ...p, capabilities: p.capabilities ?? [] };
 }
 
 export function markProposalGated(id: number, reason: string) {

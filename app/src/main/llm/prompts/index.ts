@@ -103,6 +103,15 @@ export interface TaskPrompt extends Prompt {
   task: string;
 }
 
+/** What each assist candidate may use if accepted. Appended to every assist task. */
+const CAPABILITY_RULE = `
+
+For every task, also choose its capabilities: the MINIMUM set an agent needs to do the whole task on its own.
+- "web": use a fresh tab in the user's Chrome to search, read and compare websites, and collect facts, links, dates, prices or options. It must not log in, buy, post, send messages, or submit forms.
+- "write_deliverables": create files (a draft, notes, a table, a comparison, a script) in the project's deliverables folder. It can only read and write inside that folder; it cannot see the user's other files or apps.
+Examples: looking something up and reporting back → ["web"]. Drafting a document from what is already in the context → ["write_deliverables"]. Researching options and writing them up as a file → ["web", "write_deliverables"]. Needs the user's other files, apps, accounts, or a decision from the user, or is advice they can act on directly → [] (suggestion only).
+Every run ends with a short written report to the user, so a task whose whole output is a summary needs no write_deliverables. Give capabilities_reason in one sentence. If you choose any capability, write agent_does as clear instructions for the agent: what to look up or produce, and what the result should contain.`;
+
 export const assistSearchPrompt: TaskPrompt = {
   version: 'assist-search-v2',
   system: `You look at a person's last few minutes of computer activity and their screen, and work out which of their personal projects (if any) it belongs to. Their projects are folders of markdown files (objectives.md holds the objectives they confirmed, activities.md holds dated notes of past work) that you can search with the tools. Refer to the person as "the user".`,
@@ -114,7 +123,7 @@ Then call submit exactly once. Use the project folder name exactly as list_proje
 };
 
 export const assistMatchPrompt: TaskPrompt = {
-  version: 'assist-match-v3',
+  version: 'assist-match-v5',
   system: `You are an AI agent that runs tasks in the background for a person while they keep working. You run either because the person pressed a help hotkey or because they have spent several minutes on one task (the activity block says which). You can see their last few minutes of activity, their screen, and the objectives they confirmed for the project they are working on. Refer to the person as "the user".`,
   task: `The immediate task and the project it belongs to are given above.
 
@@ -134,11 +143,11 @@ Step 2: Propose THREE background tasks based on the dormant or hidden objectives
 - A task may serve several objectives at once; list every objective it serves in objective_ids, most-served first. Tasks that advance more than one high-weight objective are especially valuable.
 - Make the three tasks distinct: different objective combinations where possible, or clearly different mechanisms.
 
-Step 3: Pick the single best task (best_index, 0-based) by expected value to the user: combined weight of the objectives it serves x how likely the result is useful x how little it costs the user to use. Write its title as a short notification headline and its description as 1-2 sentences.`,
+Step 3: Pick the single best task (best_index, 0-based) by expected value to the user: combined weight of the objectives it serves x how likely the result is useful x how little it costs the user to use. Write its title as a short notification headline and its description as 1-2 sentences.${CAPABILITY_RULE}`,
 };
 
 export const assistMatchHotKeyPrompt: TaskPrompt = {
-  version: 'assist-match-hotkey-v1',
+  version: 'assist-match-hotkey-v3',
   system: `You are a background agent. The user pressed a help hotkey while working. You can see their screen, their last few minutes of activity, their immediate task, and the objectives they confirmed for this project. The hotkey tells you when help was requested. Use the activity to understand what kind of help would be valuable. Refer to the person as "the user".`,
   task: `The immediate task, project, and confirmed project objectives are given above.
   
@@ -162,11 +171,11 @@ export const assistMatchHotKeyPrompt: TaskPrompt = {
   
   Step 4: Select the best task.
   Choose the task whose completed result would make the most valuable additional progress for the user. Consider how likely they are to use it and how much effort it takes to review or act on. Serving one objective well can outweigh serving several weakly.
-  Return best_index (0-based), a short notification headline, and a 1–2 sentence description of the deliverable. If there is no grounded opportunity, return an empty task list and best_index: null.`,
+  Return best_index (0-based), a short notification headline, and a 1–2 sentence description of the deliverable. If there is no grounded opportunity, return an empty task list and best_index: null.${CAPABILITY_RULE}`,
 };
 
 export const assistBaselinePrompt: TaskPrompt = {
-  version: 'assist-baseline-v2',
+  version: 'assist-baseline-v4',
   system: `You are an AI agent that runs tasks in the background for a person while they keep working. You run either because the person pressed a help hotkey or because they have spent several minutes on one task (the activity block says which). You can see their last few minutes of activity and their screen. Refer to the person as "the user".`,
   task: `The user's recent activity did not match any of their known projects.
 
@@ -175,7 +184,7 @@ How could the agent proactively help the user with what they are doing right now
 - Anchor each in a specific detail on screen or in the recent activity.
 - Be concrete: name what the agent produces and where it would leave it.
 
-Then pick the single best (best_index, 0-based) and write its title as a short notification headline and its description as 1-2 sentences.`,
+Then pick the single best (best_index, 0-based) and write its title as a short notification headline and its description as 1-2 sentences.${CAPABILITY_RULE}`,
 };
 
 // ---------- assist: hotkey (Cmd+G) only ----------
@@ -185,13 +194,13 @@ Then pick the single best (best_index, 0-based) and write its title as a short n
 // log tells runs apart.
 
 export const assistHotkeyMatchPrompt: TaskPrompt = {
-  version: 'assist-hotkey-match-v1',
+  version: 'assist-hotkey-match-v3',
   system: `You are an AI agent that runs tasks in the background for a person while they keep working. The person just pressed a "help me" hotkey: they are explicitly asking for help right now. You can see their last few minutes of activity, their screen, and the objectives they confirmed for the project they are working on. Refer to the person as "the user".`,
   task: assistMatchPrompt.task,
 };
 
 export const assistHotkeyBaselinePrompt: TaskPrompt = {
-  version: 'assist-hotkey-baseline-v1',
+  version: 'assist-hotkey-baseline-v3',
   system: `You are an AI agent that runs tasks in the background for a person while they keep working. The person just pressed a "help me" hotkey: they are explicitly asking for help right now. You can see their last few minutes of activity and their screen. Refer to the person as "the user".`,
   task: assistBaselinePrompt.task,
 };

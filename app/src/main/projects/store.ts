@@ -1,7 +1,8 @@
 // Projects are folders of markdown files under config.projectsDir (default
 // ~/Library/Application Support/Gray Zone/projects). The files are the source
 // of truth for objectives; activities and interventions are appended by the
-// app and freely editable by the user.
+// app and freely editable by the user. Each project also has a deliverables/
+// folder where agent-produced artifacts are saved.
 import { shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +14,8 @@ export const UNSORTED = 'Unsorted';
 export const OBJECTIVES = 'objectives.md';
 export const ACTIVITIES = 'activities.md';
 export const INTERVENTIONS = 'interventions.md';
+/** Subfolder for artifacts the agent produces. */
+export const DELIVERABLES = 'deliverables';
 const STANDARD = [OBJECTIVES, ACTIVITIES, INTERVENTIONS];
 
 const HEADERS: Record<string, string> = {
@@ -77,7 +80,7 @@ export function projectExists(project: string): boolean {
 /** Create the folder and any missing standard files. Returns the name used. */
 export function ensureProject(project: string): string {
   const name = safeName(project);
-  fs.mkdirSync(projectDir(name), { recursive: true });
+  fs.mkdirSync(within(name, DELIVERABLES), { recursive: true });
   for (const f of STANDARD) {
     const p = filePath(name, f);
     if (!fs.existsSync(p)) writeAtomic(p, HEADERS[f]);
@@ -94,6 +97,9 @@ export function listProjects(): ProjectTree {
     .sort((a, b) =>
       a === UNSORTED ? 1 : b === UNSORTED ? -1 : a.localeCompare(b),
     );
+  // Backfill deliverables/ for projects created before it existed.
+  for (const name of dirs)
+    fs.mkdirSync(within(name, DELIVERABLES), { recursive: true });
   return dirs.map((name) => ({
     name,
     files: fs
@@ -132,6 +138,41 @@ export function appendBlock(project: string, file: string, md: string) {
     file,
     `${current.replace(/\s*$/, '')}\n\n${md.replace(/\s*$/, '')}\n`,
   );
+}
+
+/** Absolute path of the project's deliverables folder (created if missing). */
+export function deliverablesDir(project: string): string {
+  const name = ensureProject(project);
+  return within(name, DELIVERABLES);
+}
+
+/**
+ * Write a new markdown file into the project's deliverables folder, never
+ * overwriting. Returns its absolute path.
+ */
+export function writeDeliverable(
+  project: string,
+  baseName: string,
+  content: string,
+): string {
+  const dir = deliverablesDir(project);
+  const slug =
+    baseName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 60) || 'report';
+  let p = path.join(dir, `${slug}.md`);
+  for (let i = 2; fs.existsSync(p); i++) p = path.join(dir, `${slug}-${i}.md`);
+  writeAtomic(p, content);
+  return p;
+}
+
+/** True if `p` resolves to somewhere inside the projects folder. */
+export function isInProjects(p: string): boolean {
+  const root = path.resolve(projectsRoot());
+  const r = path.resolve(p);
+  return r.startsWith(root + path.sep);
 }
 
 export function createProject(name: string): string {

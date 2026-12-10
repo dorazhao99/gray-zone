@@ -1,13 +1,16 @@
 // Assist, run from the hotkey (Cmd+G) or the dwell trigger: last N minutes of
 // activity → project-search agent → (project) weighted objectives + background
 // proposal, or (no project) a plain proactive suggestion. Logged as
-// observation → detection (full output) → proposal. Suggestion only: executor
-// 'none'. The live loop then scores the proposal (score.ts) before showing it.
+// observation → detection (full output) → proposal. The model picks the
+// capabilities each task needs (web, write_deliverables); resolveCapabilities()
+// keeps only those that are enabled and reachable. Any left → executor 'agent',
+// none → suggestion only. The live loop then scores the proposal (score.ts).
 import { getConfig } from '../config';
 import * as repo from '../db/repo';
 import { assistPrompts, assistSearchPrompt } from '../llm/prompts';
 import type { AssistBaseline, AssistMatch } from '../llm/schemas';
-import type { Objective, Proposal } from '../../shared/types';
+import type { Capability, Objective, Proposal } from '../../shared/types';
+import { pingBrowser } from '../executor/agentExecutor';
 import type { RecentContext } from './context';
 import type { ProjectMatch } from './fsAgent';
 import { devEvent } from '../notify/devHud';
@@ -130,7 +133,20 @@ export async function runAssist(opts: AssistOptions): Promise<AssistOutcome> {
       : [NO_PROJECT_MATCH];
     subtitle = `You seem to be: ${m.immediate_task}`;
   }
-  const best = pick<{ agent_does: string; anchor: string }>(result);
+  const best = pick<{
+    agent_does: string;
+    anchor: string;
+    background_feasible: boolean;
+    capabilities: Capability[];
+    capabilities_reason: string;
+  }>(result);
+  const capabilities = await resolveCapabilities(best);
+  const executor = capabilities.length ? 'agent' : 'none';
+  chips.push(
+    ...(capabilities.length
+      ? capabilities.map(capabilityLabel)
+      : ['suggestion only']),
+  );
   devEvent({
     kind: 'assist',
     ok: true,
@@ -178,14 +194,86 @@ export async function runAssist(opts: AssistOptions): Promise<AssistOutcome> {
     objectiveIds,
     title: result.title,
     description: result.description,
-    executor: 'none',
-    taskPrompt: `${best.agent_does}\n\nContext: the user was ${m.immediate_task}. Anchor: ${best.anchor}`,
+    executor,
+    capabilities,
+    taskPrompt: agentTask(
+      capabilities,
+      best.agent_does,
+      m.immediate_task,
+      best.anchor,
+    ),
     cwd: null,
     model: c.models.assist,
     promptVersion,
     usage,
   });
   return { proposal, chips, subtitle, ctx, match: m, objectives, result };
+}
+
+/** Chip text for a capability. */
+export const capabilityLabel = (c: Capability) =>
+  c === 'web' ? 'web' : 'writes to deliverables';
+
+/**
+ * The model's capability choice, minus anything disabled in config or not
+ * reachable right now. Every dropped capability is reported to the dev panel.
+ */
+async function resolveCapabilities(best: {
+  background_feasible: boolean;
+  capabilities: Capability[];
+  capabilities_reason: string;
+}): Promise<Capability[]> {
+  const asked = [...new Set(best.capabilities)];
+  if (!asked.length) return [];
+  const drop = (cap: Capability | 'all', reason: string) =>
+    devEvent({
+      kind: 'assist',
+      ok: false,
+      title: `dropped ${cap}: ${reason}`,
+      detail: best.capabilities_reason,
+    });
+  if (!best.background_feasible) {
+    drop('all', 'not background-feasible');
+    return [];
+  }
+  const enabled = getConfig().assist.capabilities;
+  let caps = asked.filter((cap) => {
+    if (enabled.includes(cap)) return true;
+    drop(cap, 'disabled in config (assist.capabilities)');
+    return false;
+  });
+  if (caps.includes('web')) {
+    try {
+      await pingBrowser();
+    } catch (err) {
+      drop('web', err instanceof Error ? err.message : String(err));
+      caps = caps.filter((cap) => cap !== 'web');
+    }
+  }
+  devEvent({
+    kind: 'assist',
+    ok: caps.length > 0,
+    title: caps.length
+      ? `capabilities: ${caps.join(', ')}`
+      : 'capabilities: none (suggestion only)',
+    detail: best.capabilities_reason,
+  });
+  return caps;
+}
+
+/** Prompt handed to the agent executor (or kept as the suggestion text). */
+function agentTask(
+  caps: Capability[],
+  agentDoes: string,
+  immediate: string,
+  anchor: string,
+) {
+  const context = `Context: while you work, the user is ${immediate}. This task was suggested because of: ${anchor}`;
+  if (!caps.length) return `${agentDoes}\n\n${context}`;
+  const output = caps.includes('write_deliverables')
+    ? 'Save what you produce as files in the deliverables folder (your working directory), then finish with a concise markdown report that lists the files.'
+    : 'Finish with a concise markdown report: a one-line answer first, then the key findings as bullets, with a link for every source.';
+  return `${agentDoes}\n\n${context}\n\n${output} The report is saved to the project's deliverables folder and shown to the user.`;
 }
 
 function pick<C>(r: { candidates: C[]; best_index: number }): C {

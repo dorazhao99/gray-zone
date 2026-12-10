@@ -18,6 +18,7 @@ export function openDb(dataDir: string): Database.Database {
   addColumnIfMissing(db, 'actions', 'project', 'TEXT');
   addColumnIfMissing(db, 'detections', 'objective_ids_json', 'TEXT');
   addColumnIfMissing(db, 'proposals', 'objective_ids_json', 'TEXT');
+  addColumnIfMissing(db, 'proposals', 'capabilities_json', 'TEXT');
   return db;
 }
 

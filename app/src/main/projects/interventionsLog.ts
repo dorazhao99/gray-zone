@@ -3,7 +3,9 @@
 // hidden <!-- proposal:<id> --> marker, so the user can edit around them.
 import * as repo from '../db/repo';
 import type { DecisionKind, Proposal } from '../../shared/types';
+import path from 'node:path';
 import {
+  DELIVERABLES,
   INTERVENTIONS,
   UNSORTED,
   appendBlock,
@@ -13,7 +15,8 @@ import {
 
 const marker = (id: number) => `<!-- proposal:${id} -->`;
 
-function projectFor(p: Proposal): string {
+/** Project a proposal belongs to: its top objective's, else Unsorted. */
+export function projectFor(p: Proposal): string {
   const o = p.objectiveIds.length
     ? repo.getObjective(p.objectiveIds[0])
     : undefined;
@@ -42,7 +45,7 @@ export function logShown(p: Proposal) {
       titles.length
         ? `- Objective${titles.length > 1 ? 's' : ''}: ${titles.join('; ')}`
         : null,
-      `- Executor: ${p.executor}`,
+      `- Executor: ${p.executor}${p.capabilities.length ? ` (${p.capabilities.join(', ')})` : ''}`,
       `- Decision: _pending_`,
     ]
       .filter((l) => l !== null)
@@ -64,8 +67,15 @@ export function logDecision(
   setLine(p, 'Decision', `${label}${reason ? ` — "${reason}"` : ''}`);
 }
 
-export function logExecution(p: Proposal, status: string) {
-  setLine(p, 'Execution', status);
+export function logExecution(
+  p: Proposal,
+  status: string,
+  reportPath: string | null = null,
+) {
+  const link = reportPath
+    ? ` — [report](${DELIVERABLES}/${encodeURIComponent(path.basename(reportPath))})`
+    : '';
+  setLine(p, 'Execution', `${status}${link}`);
 }
 
 export function logRating(

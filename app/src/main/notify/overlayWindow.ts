@@ -4,7 +4,13 @@
 // A custom window is used instead of native Notifications because macOS only
 // allows action buttons on notifications from signed apps, and we want a
 // free-text "why?" field for the research log.
-import { BrowserWindow, ipcMain, screen, type IpcMainEvent } from 'electron';
+import {
+  BrowserWindow,
+  ipcMain,
+  screen,
+  shell,
+  type IpcMainEvent,
+} from 'electron';
 import path from 'node:path';
 import { IPC } from '../../shared/ipc';
 import type { OverlayPayload, OverlayResponse } from '../../shared/types';
@@ -31,9 +37,13 @@ export interface OverlayHandle {
 /** Show a card and wait for the response. */
 export function showOverlay(
   payload: OverlayPayload,
+  size?: OverlaySize,
 ): Promise<OverlayResponse | null> {
-  return openOverlay(payload).result;
+  return openOverlay(payload, size).result;
 }
+
+/** Size for the post-execution results card. */
+export const RESULT_SIZE: OverlaySize = { width: 460, height: 480 };
 
 /** Open a card whose content can be swapped while it is up. */
 export function openOverlay(
@@ -58,6 +68,19 @@ export function openOverlay(
   win.setAlwaysOnTop(true, 'floating');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   loadRoute(win, 'overlay');
+  // Links in result summaries open in the default browser, never in the card.
+  const openOutside = (url: string) => {
+    if (/^https?:\/\//i.test(url)) void shell.openExternal(url);
+  };
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    openOutside(url);
+    return { action: 'deny' };
+  });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (url === win.webContents.getURL()) return;
+    e.preventDefault();
+    openOutside(url);
+  });
 
   let done = false;
   let loaded = false;

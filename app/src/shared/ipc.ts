@@ -32,12 +32,15 @@ export const IPC = {
   requestPermission: 'permissions:request',
   forceIntervention: 'debug:forceIntervention',
   runAssist: 'assist:run',
+  testAgent: 'debug:testAgent',
+  openReport: 'overlay:openReport',
   listProjects: 'projects:list',
   readProjectFile: 'projects:read',
   writeProjectFile: 'projects:write',
   createProject: 'projects:create',
   renameProject: 'projects:rename',
   deleteProject: 'projects:delete',
+  openDeliverables: 'projects:openDeliverables',
   projectsChanged: 'projects:changed',
   pickPath: 'dialog:pickPath',
   getApiKeys: 'keys:get',
@@ -98,6 +101,14 @@ export interface GrayzoneApi {
   forceIntervention(): Promise<void>;
   /** Same as the assist hotkey: suggest background help for the last few minutes. */
   runAssist(): Promise<void>;
+  /** Run an agent task (web + deliverables) now, skipping the suggestion card. */
+  testAgent(
+    prompt?: string,
+  ): Promise<{
+    status: string;
+    summary: string | null;
+    reportPath: string | null;
+  }>;
   // Projects (folders of markdown files):
   listProjects(): Promise<ProjectTree>;
   readProjectFile(project: string, file: string): Promise<string>;
@@ -109,6 +120,8 @@ export interface GrayzoneApi {
   createProject(name: string): Promise<string>;
   renameProject(from: string, to: string): Promise<void>;
   deleteProject(name: string): Promise<void>;
+  /** Reveal a project's deliverables/ folder in Finder. */
+  openDeliverables(name: string): Promise<void>;
   onProjectsChanged(cb: (changes: ProjectsChange[]) => void): () => void;
   /** Where each API key comes from (app / env / none), masked. */
   getApiKeys(): Promise<Record<ApiKeyName, ApiKeyStatus>>;
@@ -168,6 +181,8 @@ export interface GrayzoneApi {
   // Overlay window only:
   onOverlayShow(cb: (p: OverlayPayload) => void): () => void;
   overlayRespond(r: OverlayResponse): void;
+  /** Open a saved report (must be inside the projects folder). */
+  openReport(path: string): Promise<void>;
 }
 
 declare global {

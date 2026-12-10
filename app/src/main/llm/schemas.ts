@@ -145,6 +145,14 @@ const AssistCandidate = z.object({
   background_feasible: z
     .boolean()
     .describe('true if an agent can finish it with no user steering'),
+  capabilities: z
+    .array(z.enum(['web', 'write_deliverables']))
+    .describe(
+      'the minimum set the agent needs to do the whole task; empty = suggestion only (nothing runs)',
+    ),
+  capabilities_reason: z
+    .string()
+    .describe('one sentence: why the task needs exactly these capabilities'),
 });
 
 const AssistChoice = {

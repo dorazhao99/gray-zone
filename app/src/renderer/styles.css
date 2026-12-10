@@ -137,6 +137,42 @@ body:has(.overlay) {
 .overlay .details-toggle:hover {
   opacity: 1;
 }
+.overlay .result-status {
+  align-self: flex-start;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+}
+.overlay .result-status.ok {
+  background: #16a34a22;
+  color: #15803d;
+}
+.overlay .result-status.bad {
+  background: #dc262622;
+  color: #b91c1c;
+}
+.overlay .result-body {
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.overlay .result-body > :first-child {
+  margin-top: 0;
+}
+.overlay .result-body > :last-child {
+  margin-bottom: 0;
+}
+.overlay .result-body ul,
+.overlay .result-body ol {
+  padding-left: 20px;
+}
+.overlay .result-body a {
+  color: #2563eb;
+}
+.overlay .rating-divider {
+  border-top: 1px solid #8884;
+  padding-top: 8px;
+}
 .overlay textarea {
   width: 100%;
   box-sizing: border-box;
@@ -279,6 +315,13 @@ body:has(.overlay) {
 }
 .file-row::before {
   content: '📄';
+}
+.file-row.deliverables-row {
+  opacity: 0.6;
+  font-style: italic;
+}
+.file-row.deliverables-row::before {
+  content: '📁';
 }
 .file-row.active {
   background: #4a8af433;

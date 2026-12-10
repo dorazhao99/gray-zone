@@ -3,7 +3,7 @@ import { app } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import type { UiConfig } from '../shared/types';
+import type { Capability, UiConfig } from '../shared/types';
 
 export interface Config extends UiConfig {
   /** Root for captures, DB, and other research data. */
@@ -23,6 +23,8 @@ export interface Config extends UiConfig {
     assist: string;
     /** Live loop: scores whether an assist proposal is worth showing. */
     scorer: string;
+    /** Agent executor (Agent SDK; tools from the task's capabilities). */
+    agent: string;
     /** Claude Code (Agent SDK) executor; undefined = SDK default. */
     claudeCode?: string;
   };
@@ -71,6 +73,10 @@ export interface Config extends UiConfig {
     /** Agent SDK permission mode for accepted Claude Code tasks. */
     claudeCodePermissionMode: 'default' | 'acceptEdits' | 'plan';
     claudeCodeMaxTurns: number;
+    /** open-browser-use CLI (`obu`) for the web capability; bare name is looked up on PATH. */
+    obuPath: string;
+    /** Max turns for one agent-executor run. */
+    agentMaxTurns: number;
   };
   history: {
     /** Minutes per episode when chunking historical items. */
@@ -89,6 +95,11 @@ export interface Config extends UiConfig {
     maxAgentTurns: number;
     /** Seconds the suggestion card stays up; 0 = until answered. */
     overlayTimeoutSec: number;
+    /**
+     * Capabilities assist tasks may be granted (the model picks the minimum
+     * set per task; anything not listed here is dropped). Empty = never execute.
+     */
+    capabilities: Capability[];
   };
 }
 
@@ -110,13 +121,14 @@ function defaults(): Config {
     onboardingDays: 14,
     devMode: false,
     models: {
-      ingest: 'claude-opus-5-5',
-      learner: 'claude-opus-5-5',
-      computerUse: 'claude-opus-5-5',
-      synthesizer: 'claude-opus-5-5',
-      onboarding: 'claude-opus-5-5',
-      assist: 'claude-opus-5-5',
+      ingest: 'claude-sonnet-5-5',
+      learner: 'claude-sonnet-5-5',
+      computerUse: 'claude-sonnet-5-5',
+      synthesizer: 'claude-sonnet-5-5',
+      onboarding: 'claude-sonnet-5-5',
+      assist: 'claude-sonnet-5-5',
       scorer: 'claude-sonnet-5-5',
+      agent: 'claude-sonnet-5-5',
     },
     observer: { maxCaptureEdge: 1920 },
     activity: {
@@ -145,11 +157,18 @@ function defaults(): Config {
       computerUseMaxSteps: 30,
       claudeCodePermissionMode: 'acceptEdits',
       claudeCodeMaxTurns: 30,
+      obuPath: 'obu',
+      agentMaxTurns: 30,
     },
     history: { episodeMinutes: 15 },
     pauseShortcut: 'CommandOrControl+Shift+Alt+P',
     assistShortcut: 'CommandOrControl+G',
-    assist: { contextMinutes: 5, maxAgentTurns: 12, overlayTimeoutSec: 180 },
+    assist: {
+      contextMinutes: 5,
+      maxAgentTurns: 12,
+      overlayTimeoutSec: 180,
+      capabilities: ['web', 'write_deliverables'],
+    },
   };
 }
 

@@ -88,7 +88,8 @@ CREATE TABLE IF NOT EXISTS proposals (
   ts TEXT NOT NULL,
   title TEXT NOT NULL,
   description TEXT NOT NULL,
-  executor TEXT NOT NULL,           -- claude_code | computer_use | none
+  executor TEXT NOT NULL,           -- agent | claude_code | computer_use | none
+  capabilities_json TEXT,           -- agent only: JSON array, e.g. ["web","write_deliverables"]
   task_prompt TEXT NOT NULL,
   cwd TEXT,
   gated_reason TEXT,                -- non-null if policy suppressed it

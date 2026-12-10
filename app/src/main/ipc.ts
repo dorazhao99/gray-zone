@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { IPC, type PickPathOptions } from '../shared/ipc';
@@ -54,6 +54,9 @@ export function registerIpc(orch: Orchestrator) {
   );
   ipcMain.handle(IPC.forceIntervention, () => orch.forceIntervention());
   ipcMain.handle(IPC.runAssist, () => orch.assist());
+  ipcMain.handle(IPC.testAgent, (_e, prompt?: string) =>
+    orch.testAgent(prompt?.trim() || DEFAULT_AGENT_TEST),
+  );
 
   ipcMain.handle(IPC.getApiKeys, () => keyStatus());
   ipcMain.handle(IPC.setApiKey, (_e, name: ApiKeyName, value: string | null) =>
@@ -152,7 +155,19 @@ export function registerIpc(orch: Orchestrator) {
     await store.deleteProject(name);
     syncObjectives();
   });
+  ipcMain.handle(IPC.openReport, async (_e, p: string) => {
+    if (!store.isInProjects(p)) throw new Error('Not a project file');
+    const err = await shell.openPath(p);
+    if (err) throw new Error(err);
+  });
+  ipcMain.handle(IPC.openDeliverables, async (_e, name: string) => {
+    const err = await shell.openPath(store.deliverablesDir(name));
+    if (err) throw new Error(err);
+  });
 }
+
+const DEFAULT_AGENT_TEST =
+  'Open Google and search for events near me, then save a short list of the best ones to deliverables';
 
 /** Nearest existing ancestor of `p`, so the dialog opens somewhere sensible. */
 function existingDir(p?: string | null): string | undefined {

@@ -10,11 +10,12 @@ import { ActivityService, type AnnotatedObservation } from './activity';
 import { errorMessage } from './capture/util';
 import { getConfig } from './config';
 import * as repo from './db/repo';
+import { pingBrowser } from './executor/agentExecutor';
 import { execute } from './executor/router';
 import { gate } from './intervention/policy';
 import { trigger, triggerSkipReason } from './intervention/trigger';
 import { devEvent } from './notify/devHud';
-import { openOverlay, showOverlay } from './notify/overlayWindow';
+import { RESULT_SIZE, openOverlay, showOverlay } from './notify/overlayWindow';
 import { runAssist } from './assist';
 import { scoreDetail, scoreProposal } from './assist/score';
 import * as interventionsLog from './projects/interventionsLog';
@@ -238,30 +239,53 @@ export class Orchestrator extends EventEmitter {
       title: `${decision.kind}: ${proposal.title}`,
       detail: decision.reason ?? undefined,
     });
-    // Suggestion-only proposals have nothing to run or rate.
-    if (decision.kind !== 'accept' || proposal.executor === 'none') return;
+    if (decision.kind === 'accept') await this.runAccepted(proposal);
+  }
 
+  /** Run an accepted proposal, log it, and show the results card. */
+  private async runAccepted(proposal: Proposal) {
+    // Suggestion-only proposals have nothing to run or rate.
+    if (proposal.executor === 'none') return;
     this.setState('executing');
     const result = await execute(proposal);
-    logSafely(() => interventionsLog.logExecution(proposal, result.status));
+    logSafely(() =>
+      interventionsLog.logExecution(
+        proposal,
+        result.status,
+        result.reportPath,
+      ),
+    );
+    if (result.status === 'dry_run') return;
+    // Always show what happened; the rating controls ride along on the card.
+    await this.showResult(proposal, result);
+  }
 
-    if (c.policy.askPostRating && result.status !== 'dry_run') {
-      const rating = await showOverlay({
+  /** Results card after an execution: summary, link to the report, rating. */
+  private async showResult(
+    proposal: Proposal,
+    result: Awaited<ReturnType<typeof execute>>,
+  ) {
+    const c = getConfig();
+    const rating = await showOverlay(
+      {
         mode: 'rating',
         proposal,
         executionId: result.executionId,
-        timeoutSec: c.policy.overlayTimeoutSec * 2,
-      });
-      if (rating?.mode === 'rating') {
-        repo.insertPostRating(
-          result.executionId,
-          rating.rating,
-          rating.comment,
-        );
-        logSafely(() =>
-          interventionsLog.logRating(proposal, rating.rating, rating.comment),
-        );
-      }
+        result: {
+          status: result.status,
+          summary: result.summary,
+          reportPath: result.reportPath,
+        },
+        // Results stay up until dismissed.
+        timeoutSec: 0,
+      },
+      RESULT_SIZE,
+    );
+    if (rating?.mode === 'rating' && c.policy.askPostRating) {
+      repo.insertPostRating(result.executionId, rating.rating, rating.comment);
+      logSafely(() =>
+        interventionsLog.logRating(proposal, rating.rating, rating.comment),
+      );
     }
   }
 
@@ -354,6 +378,7 @@ export class Orchestrator extends EventEmitter {
         title: `assist ${decision.kind}: ${out.proposal.title}`,
         detail: decision.reason ?? undefined,
       });
+      if (decision.kind === 'accept') await this.runAccepted(out.proposal);
     } catch (err) {
       this.lastError = `assist: ${errorMessage(err)}`;
       console.error('[assist]', err);
@@ -371,7 +396,59 @@ export class Orchestrator extends EventEmitter {
       });
     } finally {
       this.assisting = false;
-      if (this.state === 'proposing') this.setState(prev);
+      if (this.state === 'proposing' || this.state === 'executing')
+        this.setState(prev);
+    }
+  }
+
+  /**
+   * Debug: run an agent task with every capability (web + write_deliverables)
+   * straight away, no suggestion card, then show the results card.
+   */
+  async testAgent(prompt: string) {
+    const obsId = repo.insertObservation({
+      imagePath: null,
+      app: 'debug',
+      windowTitle: 'agent test',
+      hash: null,
+    });
+    const detectionId = repo.insertDetection({
+      observationId: obsId,
+      shouldIntervene: true,
+      objectiveIds: [],
+      rationale: 'agent test from settings',
+      output: null,
+      model: 'none',
+      promptVersion: 'debug',
+      latencyMs: 0,
+      usage: null,
+    });
+    const proposal = repo.insertProposal({
+      detectionId,
+      objectiveIds: [],
+      title: 'Agent test',
+      description: prompt,
+      executor: 'agent',
+      capabilities: ['web', 'write_deliverables'],
+      taskPrompt: prompt,
+      cwd: null,
+    });
+    const prev = this.state;
+    this.setState('executing');
+    try {
+      if (!getConfig().dryRun) await pingBrowser();
+      const result = await execute(proposal);
+      const { status, summary, reportPath } = result;
+      devEvent({
+        kind: 'decision',
+        ok: status === 'succeeded',
+        title: `agent test: ${status}`,
+        detail: summary ?? undefined,
+      });
+      if (status !== 'dry_run') void this.showResult(proposal, result);
+      return { status, summary, reportPath };
+    } finally {
+      this.setState(prev === 'paused' ? 'paused' : 'idle');
     }
   }
 

@@ -421,6 +421,15 @@ function Sidebar(props: {
                 {f.replace(/\.md$/, '')}
               </div>
             ))}
+          {!collapsed.has(p.name) && (
+            <div
+              className="file-row deliverables-row"
+              title="Open in Finder"
+              onClick={() => void attempt(() => api.openDeliverables(p.name))}
+            >
+              deliverables ↗
+            </div>
+          )}
         </div>
       ))}
     </aside>

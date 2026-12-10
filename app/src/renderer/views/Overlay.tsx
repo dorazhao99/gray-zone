@@ -1,5 +1,7 @@
 // The notification card shown in the always-on-top overlay window.
 import { useEffect, useState } from 'react';
+import Markdown from 'react-markdown';
+import remarkGfm from 'remark-gfm';
 import type { OverlayPayload } from '../../shared/types';
 
 const api = window.grayzone;
@@ -91,7 +93,45 @@ export function Overlay() {
     return (
       <div className="overlay">
         <div className="overlay-scroll">
-          <div className="title">Was “{p.proposal.title}” worth it?</div>
+          {p.result ? (
+            <>
+              <div className="title">{p.proposal.title}</div>
+              <div
+                className={`result-status ${p.result.status === 'succeeded' ? 'ok' : 'bad'}`}
+              >
+                {p.result.status}
+              </div>
+              <div className="result-body">
+                {p.result.summary ? (
+                  <Markdown
+                    remarkPlugins={[remarkGfm]}
+                    components={{
+                      a: (props) => (
+                        <a {...props} target="_blank" rel="noreferrer" />
+                      ),
+                    }}
+                  >
+                    {p.result.summary}
+                  </Markdown>
+                ) : (
+                  <span className="muted">No summary was returned.</span>
+                )}
+              </div>
+              {p.result.reportPath && (
+                <button
+                  className="details-toggle"
+                  onClick={() => void api.openReport(p.result!.reportPath!)}
+                >
+                  Open saved report ↗
+                </button>
+              )}
+              <div className="rating-divider muted small">
+                Was this worth it?
+              </div>
+            </>
+          ) : (
+            <div className="title">Was “{p.proposal.title}” worth it?</div>
+          )}
           <div>
             {[1, 2, 3, 4, 5].map((n) => (
               <button
@@ -119,7 +159,7 @@ export function Overlay() {
               })
             }
           >
-            Skip
+            {p.result ? 'Close' : 'Skip'}
           </button>
           <button
             onClick={() =>
@@ -161,7 +201,13 @@ export function Overlay() {
             <div className="muted small">
               {p.proposal.executor === 'none'
                 ? 'Suggestion only (nothing will run)'
-                : `via ${p.proposal.executor}${p.proposal.cwd ? ` in ${p.proposal.cwd}` : ''}`}
+                : p.proposal.executor === 'agent'
+                  ? `Agent · ${p.proposal.capabilities
+                      .map((c) =>
+                        c === 'web' ? 'web' : 'writes to deliverables',
+                      )
+                      .join(', ')}`
+                  : `via ${p.proposal.executor}${p.proposal.cwd ? ` in ${p.proposal.cwd}` : ''}`}
             </div>
             <textarea
               placeholder="Why? (optional)"
@@ -174,7 +220,9 @@ export function Overlay() {
       <div className="actions">
         <button onClick={() => respond('dismissed')}>Later</button>
         <button onClick={() => respond('reject')}>Reject</button>
-        <button onClick={() => respond('accept')}>Accept</button>
+        <button onClick={() => respond('accept')}>
+          {p.proposal.executor === 'agent' ? 'Run' : 'Accept'}
+        </button>
       </div>
     </div>
   );

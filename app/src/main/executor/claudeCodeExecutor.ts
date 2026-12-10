@@ -1,6 +1,8 @@
 // Runs accepted coding/file/terminal tasks with the Claude Agent SDK
 // (Claude Code as a library). Every SDK message is logged as an event.
 import { getConfig } from '../config';
+import { projectFor } from '../projects/interventionsLog';
+import { deliverablesDir } from '../projects/store';
 import type { Proposal } from '../../shared/types';
 import type { ExecutionResult, Executor, OnEvent } from './types';
 
@@ -10,10 +12,10 @@ export class ClaudeCodeExecutor implements Executor {
     onEvent: OnEvent,
     signal: AbortSignal,
   ): Promise<ExecutionResult> {
-    if (!p.cwd)
-      throw new Error(
-        'claude_code proposal has no cwd (set defaultCwd in config)',
-      );
+    // Artifacts go in the project's deliverables/ folder; it is also the
+    // working directory when the proposal names none.
+    const deliverables = deliverablesDir(projectFor(p));
+    const cwd = p.cwd ?? deliverables;
     // ESM-only package; loaded lazily so the app starts even if it's missing.
     const { query } = await import('@anthropic-ai/claude-agent-sdk');
     const c = getConfig();
@@ -27,7 +29,15 @@ export class ClaudeCodeExecutor implements Executor {
     const q = query({
       prompt: p.taskPrompt,
       options: {
-        cwd: p.cwd,
+        cwd,
+        additionalDirectories: cwd === deliverables ? [] : [deliverables],
+        systemPrompt: {
+          type: 'preset',
+          preset: 'claude_code',
+          append:
+            `Save any standalone artifacts you produce for the user (documents, drafts, reports, notes, data files, etc.) in ${deliverables} ` +
+            'with descriptive filenames. Edits to existing files in the working directory stay where they are.',
+        },
         model: c.models.claudeCode,
         permissionMode: c.executor.claudeCodePermissionMode,
         maxTurns: c.executor.claudeCodeMaxTurns,
